@@ -6,8 +6,8 @@ from app.modules.integrations.tickets import CreatedTicket, Ticket
 
 
 class FakeTickets:
-    def check(self) -> None:
-        return None
+    def check(self) -> str:
+        return "practice"
 
     def create(self, ticket: Ticket, mark: str) -> CreatedTicket:
         return CreatedTicket(id=f"TEST-{mark[:8]}", url=None)

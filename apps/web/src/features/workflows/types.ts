@@ -101,6 +101,15 @@ const FAILURES: Record<string, string> = {
   DESTINATION_CHANGED: "The action was changed to lead somewhere else after this was requested.",
   REQUESTER_NOT_ALLOWED: "Whoever requested this may no longer send requests.",
   PROVIDER_NOT_AVAILABLE: "This kind of connection is not available here.",
+  TOKEN_REFUSED: "GitHub no longer accepts the token. An owner or admin can replace it in the settings.",
+  TOKEN_NOT_ALLOWED: "The GitHub token may not create issues. It needs “Issues: read and write”.",
+  TOKEN_UNREADABLE: "The stored GitHub token cannot be read. An owner or admin has to enter it again.",
+  REPOSITORY_NOT_FOUND: "The repository no longer exists, or the GitHub token may not see it.",
+  REPOSITORY_PUBLIC: "The repository is public, so everyone could have read the ticket.",
+  REPOSITORY_MOVED: "The repository has a new name or owner. It has to be connected again.",
+  REPOSITORY_ARCHIVED: "The repository is archived and accepts no new issues.",
+  ISSUES_OFF: "Issues are switched off in the repository.",
+  TICKET_REFUSED: "GitHub did not accept the ticket.",
 };
 
 export function describeRunFailure(code: string | null): string {

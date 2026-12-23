@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ConnectionList } from "@/features/integrations/connection-list";
+import { GitHubForm } from "@/features/integrations/github-form";
 import { PracticeButton } from "@/features/integrations/practice-button";
 import { listIntegrations } from "@/features/integrations/queries";
 import { LeaveButton } from "@/features/organizations/leave-button";
@@ -59,6 +60,7 @@ async function Workflows({ organization }: { organization: Organization }) {
         </p>
       </div>
       <ConnectionList slug={slug} items={connections.items} />
+      {connections.available_providers.includes("github") && <GitHubForm slug={slug} />}
       {mayPractice && <PracticeButton slug={slug} />}
       {actions.map((action) => (
         <ActionSettingsForm

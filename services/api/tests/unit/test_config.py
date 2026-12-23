@@ -1,7 +1,10 @@
+import base64
+
 import pytest
 from pydantic import ValidationError
 
 from app.core.config import Environment
+from app.infrastructure.integrations.factory import build_connector
 from app.infrastructure.providers.factory import build_chat, build_embeddings
 from tests.unit.conftest import SettingsFactory
 
@@ -78,3 +81,15 @@ def test_unsafe_production_is_rejected(
     make_settings(**safe)
     with pytest.raises(ValidationError, match=problem):
         make_settings(**{**safe, **override})
+
+
+def test_connections_need_a_valid_key(make_settings: SettingsFactory) -> None:
+    assert build_connector(make_settings(integration_encryption_key="")).providers == []
+    key = base64.b64encode(bytes(32)).decode()
+    settings = make_settings(integration_encryption_key=key, fake_tickets_enabled=True)
+    assert build_connector(settings).providers == ["github", "fake"]
+    assert key not in repr(settings)
+    for wrong in ("s3cret!", base64.b64encode(bytes(16)).decode(), "ü"):
+        with pytest.raises(ValidationError) as caught:
+            make_settings(integration_encryption_key=wrong)
+        assert wrong not in str(caught.value)

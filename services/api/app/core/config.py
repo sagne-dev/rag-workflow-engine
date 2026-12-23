@@ -1,5 +1,7 @@
 """Typed application settings, validated once at startup."""
 
+import base64
+import binascii
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
@@ -21,6 +23,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # absent and settings come only from real environment variables.
 _ENV_FILE = Path(__file__).resolve().parents[2].parent.parent / ".env"
 _PLACEHOLDER = "change_me"
+
+
+def _decode_key(value: SecretStr) -> bytes:
+    return base64.b64decode(value.get_secret_value().encode(), validate=True)
 
 
 class Environment(StrEnum):
@@ -69,6 +75,9 @@ class Settings(_EnvSettings):
     requests_per_minute_per_user: int = Field(10, ge=1)
     # Offers a practice connection that sends nothing: development and tests only.
     fake_tickets_enabled: bool = False
+    # Encrypts the tokens of connections: 32 random bytes as base64. Without it, only
+    # practice connections are possible. Changing it makes stored tokens unreadable.
+    integration_encryption_key: SecretStr | None = None
 
     @field_validator("database_url")
     @classmethod
@@ -95,10 +104,32 @@ class Settings(_EnvSettings):
         TypeAdapter(HttpUrl).validate_python(value)
         return value  # Unchanged: the issuer must match the token claim exactly.
 
-    @field_validator("openai_api_key", "anthropic_api_key", "chat_model", mode="before")
+    @field_validator(
+        "openai_api_key",
+        "anthropic_api_key",
+        "chat_model",
+        "integration_encryption_key",
+        mode="before",
+    )
     @classmethod
     def _empty_is_none(cls, value: object) -> object:
         return value or None
+
+    @field_validator("integration_encryption_key")
+    @classmethod
+    def _check_encryption_key(cls, value: SecretStr | None) -> SecretStr | None:
+        try:
+            is_valid = value is None or len(_decode_key(value)) == 32
+        except binascii.Error:
+            is_valid = False
+        if not is_valid:
+            raise ValueError("INTEGRATION_ENCRYPTION_KEY must be 32 bytes as base64")
+        return value
+
+    @property
+    def integration_key(self) -> bytes | None:
+        key = self.integration_encryption_key
+        return _decode_key(key) if key else None
 
     @model_validator(mode="after")
     def _require_provider_key(self) -> Self:

@@ -13,6 +13,7 @@ class Ticket(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     title: str
+    # Markdown.
     body: str
     labels: tuple[str, ...] = ()
 
@@ -26,8 +27,8 @@ class CreatedTicket:
 class TicketSystem(Protocol):
     """`mark` identifies a request inside its ticket, so it can be found again."""
 
-    def check(self) -> None:
-        """Raise unless tickets may be sent here."""
+    def check(self) -> str:
+        """The destination's official name. Raises unless tickets may be sent there."""
         ...
 
     def create(self, ticket: Ticket, mark: str) -> CreatedTicket: ...

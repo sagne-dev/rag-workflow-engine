@@ -11,7 +11,7 @@ from sqlalchemy import func, select, update
 
 from app.core.permissions import Role
 from app.infrastructure.database.session import Database, set_tenant_context
-from app.modules.integrations.models import Integration, Provider
+from app.modules.integrations.models import Integration
 from app.modules.integrations.tickets import CreatedTicket, Ticket
 from app.modules.workflows.models import WorkflowJob, WorkflowRun
 from app.modules.workflows.runner import WorkflowRunner
@@ -24,7 +24,6 @@ FORM = {"title": "Printer broken", "description": "It prints nothing.", "priorit
 class ScriptedTickets:
     """A ticket system that keeps its tickets, and whose behaviour a test can change."""
 
-    providers: list[Provider] = field(default_factory=lambda: [Provider.FAKE])
     tickets: dict[str, Ticket] = field(default_factory=dict)
     calls: list[str] = field(default_factory=list)
     # Called before or after a ticket is stored; may raise.
@@ -35,8 +34,8 @@ class ScriptedTickets:
     def connect(self, integration: Integration) -> "ScriptedTickets":
         return self
 
-    def check(self) -> None:
-        return None
+    def check(self) -> str:
+        return "practice"
 
     def create(self, ticket: Ticket, mark: str) -> CreatedTicket:
         self.calls.append("create")

@@ -119,6 +119,7 @@ def test_workflows_refuse_outsiders(victim: ApiUser, attacker: ApiUser, database
     integration_id, run_id = org.connect(), org.request(victim)
     body = {"action": "report_problem", "input": FORM, "idempotency_key": str(uuid4())}
     run, connection = f"/workflow-runs/{run_id}", f"/integrations/{integration_id}"
+    github = {"provider": "github", "repository": "a/b", "token": "github_pat_" + "x" * 30}
     steps = [f"{run}/{step}" for step in ("approve", "reject", "cancel", "check")]
     for method, target, data in [
         ("GET", "/workflows", None),
@@ -129,6 +130,8 @@ def test_workflows_refuse_outsiders(victim: ApiUser, attacker: ApiUser, database
         *[("POST", step, None) for step in steps],
         ("GET", "/integrations", None),
         ("POST", "/integrations", {"provider": "fake"}),
+        ("POST", "/integrations", github),
+        ("PUT", f"{connection}/token", {"token": github["token"]}),
         ("DELETE", connection, None),
     ]:
         assert error_of(attacker.call(method, org.tenant_id, target, data)) == DENIED, target
@@ -143,6 +146,8 @@ def test_workflows_refuse_outsiders(victim: ApiUser, attacker: ApiUser, database
         assert error_of(attacker.call(method, own, target)) == (404, "RUN_NOT_FOUND"), target
     missing = (404, "INTEGRATION_NOT_FOUND")
     assert error_of(attacker.call("DELETE", own, connection)) == missing
+    replacement = attacker.call("PUT", own, f"{connection}/token", {"token": github["token"]})
+    assert error_of(replacement) == missing
     settings = {"integration_id": integration_id}
     response = attacker.call("PATCH", own, "/workflows/report_problem", settings)
     assert error_of(response) == missing

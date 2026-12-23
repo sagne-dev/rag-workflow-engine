@@ -3,6 +3,7 @@
 An action is code: it cannot be added or changed through the API, by a document or by AI.
 """
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -30,10 +31,20 @@ class ReportProblem(ActionForm):
     priority: Priority = Field(description="How urgent it is.")
 
 
+# An `@name` would notify that person, also when written as an HTML entity. A comment
+# would hide text from readers. In an email address, `@` follows a letter or digit.
+_ACTIVE = re.compile(r"(?<![A-Za-z0-9])@(?=\w)|&(?=#|commat)|<(?=!)")
+
+
+def _inactive(text: str) -> str:
+    """Add an invisible space, so that the text looks the same but does nothing."""
+    return _ACTIVE.sub("\\g<0>\u200b", text)
+
+
 def _problem_ticket(form: ReportProblem) -> Ticket:
     return Ticket(
-        title=form.title,
-        body=f"{form.description}\n\n---\nPriority: {form.priority.value}",
+        title=_inactive(form.title),
+        body=f"{_inactive(form.description)}\n\n---\nPriority: {form.priority.value}",
         labels=(f"priority: {form.priority.value}",),
     )
 

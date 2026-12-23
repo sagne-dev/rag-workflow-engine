@@ -2,6 +2,7 @@
 
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { removeIntegration } from "./actions";
+import { ReplaceTokenForm } from "./replace-token-form";
 import { describeDestination, type Integration } from "./types";
 
 export function ConnectionList({ slug, items }: { slug: string; items: Integration[] }) {
@@ -24,6 +25,9 @@ export function ConnectionList({ slug, items }: { slug: string; items: Integrati
               Actions that use it are switched off, and requests that were not sent yet will fail.
               Tickets that already exist stay where they are.
             </ConfirmButton>
+            {item.provider === "github" && (
+              <ReplaceTokenForm slug={slug} id={item.id} target={item.target} />
+            )}
           </li>
         );
       })}

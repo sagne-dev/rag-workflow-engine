@@ -54,6 +54,12 @@ export function RunView({ run, userId }: { run: Run; userId: string }) {
             <p className="text-muted">Labels: {ticket.labels.join(", ")}</p>
           )}
         </div>
+        {run.destination.provider === "github" && (
+          <p className="text-sm text-muted">
+            A reference number that GitHub does not display is added, so that the ticket can be found
+            again if the connection breaks.
+          </p>
+        )}
       </section>
     </>
   );

@@ -194,7 +194,7 @@ def test_requests_on_one_connection_keep_their_distance(org: WorkflowOrg, member
     for run_id in runs:
         runner = WorkflowRunner(org.database, org.tickets, pause=waits.append)
         runner.process(UUID(org.tenant_id), UUID(run_id))
-    assert waits[0] == 0
+    assert waits[0] < 0.01  # The database reads its clock twice, so not exactly 0.
     assert 0 < waits[1] <= 1
     assert waits[1] < waits[2] <= 2
 

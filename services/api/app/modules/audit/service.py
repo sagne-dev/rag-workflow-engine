@@ -23,6 +23,7 @@ class AuditAction(StrEnum):
     DOCUMENT_DELETED = "document.deleted"
     DOCUMENT_REPROCESS_REQUESTED = "document.reprocess_requested"
     INTEGRATION_CREATED = "integration.created"
+    INTEGRATION_TOKEN_REPLACED = "integration.token_replaced"  # noqa: S105
     INTEGRATION_DELETED = "integration.deleted"
     WORKFLOW_CONFIGURED = "workflow_settings.updated"
     WORKFLOW_REQUESTED = "workflow_run.requested"

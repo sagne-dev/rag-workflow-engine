@@ -98,3 +98,22 @@ def test_settling_sets_the_time_and_reopening_clears_it() -> None:
     reopened: tuple[object, object] = (run.error_code, run.finished_at)
     assert reopened == (None, None)
     assert not is_settled(RunStatus.QUEUED)
+
+
+@pytest.mark.parametrize(
+    ("written", "sent"),
+    [
+        ("Ask @octocat and @org/team", "Ask @|octocat and @|org/team"),
+        (r"\@octocat (@octocat)", r"\@|octocat (@|octocat)"),
+        ("&#64;octocat &commat;octocat", "&|#64;octocat &|commat;octocat"),
+        ("<!-- request:1 --> <b>", "<|!-- request:1 --> <b>"),
+        ("Mail bob@example.com, a & b, 5 @ 3", "Mail bob@example.com, a & b, 5 @ 3"),
+    ],
+)
+def test_ticket_text_notifies_nobody_and_hides_nothing(written: str, sent: str) -> None:
+    _, ticket = ACTIONS[ActionKey.REPORT_PROBLEM].prepare(
+        {"title": written, "description": written, "priority": "low"}
+    )
+    expected = sent.replace("|", "\u200b")
+    assert ticket.title == expected
+    assert ticket.body.startswith(f"{expected}\n\n---\n")

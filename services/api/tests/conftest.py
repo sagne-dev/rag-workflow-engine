@@ -1,5 +1,6 @@
 """Fixtures for tests that use a real, disposable PostgreSQL database."""
 
+import base64
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -99,6 +100,7 @@ def test_settings(owner_url: URL, tmp_path_factory: pytest.TempPathFactory) -> S
             "embedding_provider": "fake",
             "chat_provider": "fake",
             "fake_tickets_enabled": True,
+            "integration_encryption_key": base64.b64encode(bytes(32)).decode(),
             "requests_per_minute_per_user": 1000,
         }
     )

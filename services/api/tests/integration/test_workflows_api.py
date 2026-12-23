@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.core.permissions import Role
 from app.infrastructure.database.session import Database
+from app.infrastructure.integrations.connector import TicketConnector
 from app.modules.audit.models import AuditEvent
 from tests.api_client import ApiUser, audit_events, error_of
 from tests.workflow_org import FORM, WorkflowOrg, open_workflow_org
@@ -250,9 +251,8 @@ def test_connections_are_checked(org: WorkflowOrg) -> None:
 
 
 def test_practice_connections_can_be_forbidden(org: WorkflowOrg) -> None:
-    from app.infrastructure.integrations.connector import TicketConnector
-
-    org.owner.client.app.state.ticket_connector = TicketConnector(fake_enabled=False)  # type: ignore[attr-defined]
+    setup = org.owner.client.app.state.connection_setup  # type: ignore[attr-defined]
+    object.__setattr__(setup, "maker", TicketConnector(fake_enabled=False))
     response = org.owner.call("POST", org.tenant_id, "/integrations", {"provider": "fake"})
     assert error_of(response) == (422, "PROVIDER_NOT_AVAILABLE")
 

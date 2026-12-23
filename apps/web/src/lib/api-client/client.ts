@@ -26,7 +26,7 @@ const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.st
 export const noContent = z.undefined();
 
 export interface ApiRequest<T> {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: `/${string}`;
   schema: ZodType<T>;
   tenantId?: string;

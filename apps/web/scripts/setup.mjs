@@ -10,16 +10,8 @@ if (!existsSync(rootEnv)) {
   console.error("First copy .env.example to .env in the project folder.");
   process.exit(1);
 }
-const text = readFileSync(rootEnv, "utf8");
-let secret = /^WEB_CLIENT_SECRET=(.+)$/m.exec(text)?.[1]?.trim();
-if (!secret) {
-  secret = randomBytes(32).toString("base64url");
-  appendFileSync(
-    rootEnv,
-    `${text.endsWith("\n") ? "" : "\n"}\n# The web app's password at the local login server.\nWEB_CLIENT_SECRET=${secret}\n`,
-  );
-  console.log("Added WEB_CLIENT_SECRET to .env.");
-}
+const secret = ensure("WEB_CLIENT_SECRET", "base64url", "The web app's password at the local login server.");
+ensure("INTEGRATION_ENCRYPTION_KEY", "base64", "Encrypts the GitHub tokens that organizations enter. Do not lose or change it.");
 if (existsSync(webEnv)) {
   console.log("apps/web/.env.local already exists; left unchanged.");
 } else {
@@ -29,4 +21,20 @@ if (existsSync(webEnv)) {
     .replace(/^SESSION_ENCRYPTION_KEY=.*$/m, `SESSION_ENCRYPTION_KEY=${randomBytes(32).toString("base64")}`);
   writeFileSync(webEnv, settings, { mode: 0o600 });
   console.log("Created apps/web/.env.local.");
+}
+
+/** Returns the setting from the root .env, adding a random one if it has no value. */
+function ensure(name, encoding, comment) {
+  const text = readFileSync(rootEnv, "utf8");
+  const existing = new RegExp(`^${name}=[ \\t]*(\\S+)`, "m").exec(text)?.[1];
+  if (existing) return existing;
+  const value = randomBytes(32).toString(encoding);
+  const empty = new RegExp(`^${name}=[ \\t]*$`, "m");
+  if (empty.test(text)) {
+    writeFileSync(rootEnv, text.replace(empty, () => `${name}=${value}`));
+  } else {
+    appendFileSync(rootEnv, `${text.endsWith("\n") ? "" : "\n"}\n# ${comment}\n${name}=${value}\n`);
+  }
+  console.log(`Added ${name} to .env.`);
+  return value;
 }
