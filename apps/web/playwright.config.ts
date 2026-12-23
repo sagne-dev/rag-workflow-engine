@@ -6,6 +6,7 @@ const url = "http://localhost:3000"; // Registered at the login server, so not c
 export default defineConfig({
   testDir: "tests/browser",
   outputDir: ".playwright/results",
+  fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   workers: process.env.CI ? 2 : 3,
   timeout: 90_000, // Some tests are long journeys, and computers can be busy.

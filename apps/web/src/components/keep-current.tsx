@@ -5,7 +5,7 @@ import { useEffect } from "react";
 
 const INTERVAL = 3_000;
 
-/** Reloads the page's data while documents are being processed and the tab is visible. */
+/** Reloads the page's data while something is in progress and the tab is visible. */
 export function KeepCurrent() {
   const router = useRouter();
   useEffect(() => {

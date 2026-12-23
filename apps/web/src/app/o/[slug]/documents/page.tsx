@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { KeepCurrent } from "@/components/keep-current";
 import { Pagination } from "@/components/ui/pagination";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { DocumentList } from "@/features/documents/document-list";
-import { KeepCurrent } from "@/features/documents/keep-current";
 import { DOCUMENTS_PER_PAGE, listDocuments } from "@/features/documents/queries";
 import { type DocumentStatus, STATUS_LABELS, STATUSES, statusSchema } from "@/features/documents/types";
 import { UploadPanel } from "@/features/documents/upload-panel";

@@ -3,11 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export function Navigation({ links }: { links: { href: string; label: string }[] }) {
+interface NavigationLink {
+  href: string;
+  label: string;
+  /** How many things there wait for the user. */
+  waiting?: number;
+}
+
+export function Navigation({ links }: { links: NavigationLink[] }) {
   const path = usePathname();
   return (
     <nav aria-label="Main" className="-mx-1 flex gap-1 overflow-x-auto">
-      {links.map(({ href, label }) => {
+      {links.map(({ href, label, waiting = 0 }) => {
         const current = path === href || path.startsWith(`${href}/`);
         return (
           <Link
@@ -21,6 +28,12 @@ export function Navigation({ links }: { links: { href: string; label: string }[]
             }`}
           >
             {label}
+            {waiting > 0 && (
+              <span className="ml-2 rounded-full bg-foreground px-2 py-0.5 text-xs font-medium text-background">
+                {waiting}
+                <span className="sr-only"> waiting for you</span>
+              </span>
+            )}
           </Link>
         );
       })}

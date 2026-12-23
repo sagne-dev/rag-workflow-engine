@@ -4,6 +4,7 @@ import { Navigation } from "@/components/layout/navigation";
 import { SignOutButton } from "@/features/auth/sign-out-button";
 import { getOrganizationForPage, listOrganizations } from "@/features/organizations/queries";
 import { may } from "@/features/organizations/types";
+import { countToDecide } from "@/features/workflows/queries";
 import { forPage } from "@/lib/api-client/for-page";
 
 export async function generateMetadata({ params }: LayoutProps<"/o/[slug]">): Promise<Metadata> {
@@ -17,9 +18,15 @@ export async function generateMetadata({ params }: LayoutProps<"/o/[slug]">): Pr
 export default async function OrganizationLayout({ children, params }: LayoutProps<"/o/[slug]">) {
   const organization = await getOrganizationForPage((await params).slug);
   const base = `/o/${organization.slug}`;
+  const toDecide = may(organization, "workflows:approve")
+    ? await forPage(countToDecide(organization.id))
+    : 0;
   const links = [
     { href: `${base}/chat`, label: "Chat" },
     { href: `${base}/documents`, label: "Documents" },
+    ...(may(organization, "workflows:request")
+      ? [{ href: `${base}/requests`, label: "Requests", waiting: toDecide }]
+      : []),
     ...(may(organization, "members:view") ? [{ href: `${base}/members`, label: "Members" }] : []),
     { href: `${base}/settings`, label: "Settings" },
   ];

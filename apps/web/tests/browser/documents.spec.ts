@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { upload } from "./documents";
 import { createOrganization } from "./organizations";
 import { signIn } from "./people";
 
@@ -7,9 +8,8 @@ const text = (content: string) => Buffer.from(content);
 test("uploading, watching, filtering and deleting documents", async ({ page }) => {
   await signIn(page, "alice");
   const address = await createOrganization(page);
-  const files = page.getByLabel("Files to upload");
 
-  await files.setInputFiles([
+  await upload(page, [
     { name: "handbook.txt", mimeType: "text/plain", buffer: text("The office opens at nine.") },
     { name: "broken.pdf", mimeType: "application/pdf", buffer: text("%PDF-1.7 nothing here") },
     { name: "picture.png", mimeType: "image/png", buffer: text("not a document") },
@@ -40,16 +40,15 @@ test("uploading, watching, filtering and deleting documents", async ({ page }) =
 test("large files arrive whole, and too large ones are explained", async ({ page }) => {
   await signIn(page, "alice");
   await createOrganization(page);
-  const files = page.getByLabel("Files to upload");
   const megabytes = (count: number) => Buffer.alloc(count * 1024 * 1024, "word ");
 
   // More than the 10 MB at which Next.js would cut off a request seen by its proxy.
-  await files.setInputFiles({ name: "large.txt", mimeType: "text/plain", buffer: megabytes(15) });
+  await upload(page, { name: "large.txt", mimeType: "text/plain", buffer: megabytes(15) });
   await expect(page.getByText("15.0 MB")).toBeVisible({ timeout: 20_000 });
-  await files.setInputFiles({ name: "huge.txt", mimeType: "text/plain", buffer: megabytes(21) });
-  const upload = page.getByRole("region", { name: "Upload" });
-  await expect(upload).toContainText("Not uploaded", { timeout: 20_000 });
-  await expect(upload).toContainText(/large|20 MB/i);
+  await upload(page, { name: "huge.txt", mimeType: "text/plain", buffer: megabytes(21) });
+  const panel = page.getByRole("region", { name: "Upload" });
+  await expect(panel).toContainText("Not uploaded", { timeout: 20_000 });
+  await expect(panel).toContainText(/large|20 MB/i);
 });
 
 test("uploads from other websites are refused", async ({ page }) => {

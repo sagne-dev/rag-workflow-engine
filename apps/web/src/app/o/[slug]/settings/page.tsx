@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
+import { ConnectionList } from "@/features/integrations/connection-list";
+import { PracticeButton } from "@/features/integrations/practice-button";
+import { listIntegrations } from "@/features/integrations/queries";
 import { LeaveButton } from "@/features/organizations/leave-button";
 import { getOrganizationForPage } from "@/features/organizations/queries";
 import { RenameForm } from "@/features/organizations/rename-form";
-import { may, ROLE_LABELS } from "@/features/organizations/types";
+import { may, type Organization, ROLE_LABELS } from "@/features/organizations/types";
+import { ActionSettingsForm } from "@/features/workflows/action-settings-form";
+import { listActions } from "@/features/workflows/queries";
+import { forPage } from "@/lib/api-client/for-page";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -21,6 +27,7 @@ export default async function SettingsPage({ params }: PageProps<"/o/[slug]/sett
           <dd>{ROLE_LABELS[role]}</dd>
         </dl>
       </div>
+      {may(organization, "workflows:configure") && <Workflows organization={organization} />}
       <section aria-labelledby="leave" className="flex flex-col items-start gap-3">
         <h2 id="leave" className="text-lg font-semibold">
           Leave this organization
@@ -32,5 +39,36 @@ export default async function SettingsPage({ params }: PageProps<"/o/[slug]/sett
         <LeaveButton slug={slug} name={name} />
       </section>
     </div>
+  );
+}
+
+async function Workflows({ organization }: { organization: Organization }) {
+  const { id, slug } = organization;
+  const [connections, actions] = await forPage(Promise.all([listIntegrations(id), listActions(id)]));
+  const mayPractice =
+    connections.available_providers.includes("fake") &&
+    !connections.items.some(({ provider }) => provider === "fake");
+  return (
+    <section aria-labelledby="requests" className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <h2 id="requests" className="text-lg font-semibold">
+          Requests and connections
+        </h2>
+        <p className="text-sm text-muted">
+          Connect another service, then choose where each request leads.
+        </p>
+      </div>
+      <ConnectionList slug={slug} items={connections.items} />
+      {mayPractice && <PracticeButton slug={slug} />}
+      {actions.map((action) => (
+        <ActionSettingsForm
+          key={action.key}
+          slug={slug}
+          action={action}
+          connections={connections.items}
+          maySetApprovers={may(organization, "workflows:set_approvers")}
+        />
+      ))}
+    </section>
   );
 }

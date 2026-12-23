@@ -1,8 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
-import { uploadText } from "./documents";
+import { upload, uploadText } from "./documents";
 import { createOrganization } from "./organizations";
 import { signIn } from "./people";
+import { report, setUp } from "./requests";
 
 const PHONE = { width: 360, height: 740 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -44,7 +45,7 @@ test("documents are accessible", async ({ page }, info) => {
   await signIn(page, "alice");
   await createOrganization(page, "Brightwater Museum");
   await uploadText(page, "visitor-handbook.txt", "The museum opens at nine.");
-  await page.getByLabel("Files to upload").setInputFiles({
+  await upload(page, {
     name: `a-${"very-".repeat(30)}long-name.pdf`,
     mimeType: "application/pdf",
     buffer: Buffer.from("%PDF-1.7 broken"),
@@ -89,6 +90,21 @@ test("members and settings are accessible", async ({ page }, info) => {
   await page.getByRole("button", { name: "Create link" }).click();
   await expect(page.getByLabel("Invitation link")).toBeVisible();
   await check(page, "members", info);
-  await page.goto(`${address}/settings`);
+  await setUp(page, address);
   await check(page, "settings", info);
+});
+
+test("requests are accessible", async ({ page }, info) => {
+  await signIn(page, "alice");
+  const address = await createOrganization(page, "Brightwater Museum");
+  await setUp(page, address);
+  await page.goto(`${address}/requests/new/report_problem`);
+  await check(page, "new-request", info);
+  await report(page, address, `The door ${"very".repeat(20)} is stuck`, "Ask for approval");
+  await check(page, "request", info);
+  await page.getByRole("button", { name: "Withdraw request" }).click();
+  await check(page, "withdraw", info);
+  await page.goto(`${address}/requests`);
+  await expect(page.getByRole("link", { name: "The door" })).toBeVisible();
+  await check(page, "requests", info);
 });

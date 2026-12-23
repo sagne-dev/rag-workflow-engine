@@ -16,7 +16,12 @@ export type Permission =
   | "members:view"
   | "members:manage"
   | "documents:upload"
-  | "documents:manage";
+  | "documents:manage"
+  | "workflows:request"
+  | "workflows:view_all"
+  | "workflows:approve"
+  | "workflows:configure"
+  | "workflows:set_approvers";
 
 export const organizationSchema = z.object({
   id: z.uuid(),

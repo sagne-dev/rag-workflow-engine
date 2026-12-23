@@ -1,28 +1,8 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { uploadText } from "./documents";
+import { accept, changeRole, invite, open } from "./members";
 import { createOrganization } from "./organizations";
-import { type Person, signIn } from "./people";
-
-async function open(browser: Browser, person: Person): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await signIn(page, person);
-  return page;
-}
-
-async function invite(page: Page, address: string, email: string, role: string): Promise<string> {
-  await page.goto(`${address}/members`);
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Role", { exact: true }).selectOption(role);
-  await page.getByRole("button", { name: "Create link" }).click();
-  return page.getByLabel("Invitation link").inputValue();
-}
-
-async function changeRole(page: Page, email: string, role: string): Promise<void> {
-  await page.getByLabel(`Role of ${email}`).selectOption(role);
-  const save = page.getByRole("button", { name: `Save role of ${email}` });
-  await save.click();
-  await expect(save).toHaveCount(0);
-}
+import { signIn } from "./people";
 
 test("each role sees and may do only its part", async ({ browser }) => {
   const [alice, bob] = await Promise.all([open(browser, "alice"), open(browser, "bob")]);
@@ -31,10 +11,7 @@ test("each role sees and may do only its part", async ({ browser }) => {
   const link = await invite(alice, address, "bob@example.test", "Viewer");
   await expect(alice.getByRole("heading", { name: "Open invitations" })).toBeVisible();
 
-  await bob.goto(link);
-  await expect(bob).not.toHaveURL(/#/); // The secret does not stay in the address bar.
-  await bob.getByRole("button", { name: "Accept invitation" }).click();
-  await expect(bob).toHaveURL(`${address}/chat`);
+  await accept(bob, address, link);
 
   // A viewer reads.
   const navigation = bob.getByRole("navigation", { name: "Main" });
