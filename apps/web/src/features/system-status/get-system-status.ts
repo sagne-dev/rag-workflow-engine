@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apiGet, ApiUnavailableError } from "@/lib/api-client/client";
+import { ApiUnavailableError, sendToApi } from "@/lib/api-client/client";
 
 const readinessSchema = z.object({
   status: z.enum(["ready", "not_ready"]),
@@ -12,7 +12,7 @@ export type SystemStatus =
 
 export async function getSystemStatus(): Promise<SystemStatus> {
   try {
-    const { checks } = await apiGet({
+    const { checks } = await sendToApi({
       path: "/health/ready",
       schema: readinessSchema,
       acceptStatuses: [503],

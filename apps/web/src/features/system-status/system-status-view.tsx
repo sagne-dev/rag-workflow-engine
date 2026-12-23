@@ -11,11 +11,11 @@ export function SystemStatusView({ status }: { status: SystemStatus }) {
     status.api === "ok" ? { api: status.api, ...status.checks } : { api: status.api },
   );
   return (
-    <section aria-labelledby="system-status" className="mt-10">
-      <h2 id="system-status" className="font-medium">
+    <section aria-labelledby="system-status">
+      <h1 id="system-status" className="text-2xl font-semibold">
         System status
-      </h2>
-      <dl className="mt-3 divide-y divide-border border-y border-border">
+      </h1>
+      <dl className="mt-6 divide-y divide-border border-y border-border">
         {rows.map(([name, state]) => (
           <div key={name} className="flex justify-between py-3">
             <dt>{LABELS[name] ?? name}</dt>

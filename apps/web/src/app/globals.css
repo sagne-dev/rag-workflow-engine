@@ -3,23 +3,52 @@
 :root {
   color-scheme: light dark;
   --background: #ffffff;
-  --foreground: #171717;
-  --muted: #595959;
-  --border: #d9d9d9;
+  --panel: #f4f6f7;
+  --foreground: #15191d;
+  --muted: #57606a;
+  --border: #d5dadf;
+  --control: #7d8790;
+  --accent: #0a5c6d;
+  --marker: #ffee9e;
+  --danger: #a32018;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #101010;
-    --foreground: #ededed;
-    --muted: #a8a8a8;
-    --border: #383838;
+    --background: #14171a;
+    --panel: #1d2125;
+    --foreground: #e8ebed;
+    --muted: #a3abb3;
+    --border: #353c43;
+    --control: #7b858e;
+    --accent: #7fc8d8;
+    --marker: #574a10;
+    --danger: #ff9d91;
   }
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-panel: var(--panel);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-border: var(--border);
+  --color-control: var(--control);
+  --color-accent: var(--accent);
+  --color-marker: var(--marker);
+  --color-danger: var(--danger);
+  /* Only for text quoted from documents, so it reads as an excerpt. */
+  --font-quote: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
 }

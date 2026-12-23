@@ -1,23 +1,20 @@
-import { Suspense } from "react";
-import { connection } from "next/server";
-import { getSystemStatus } from "@/features/system-status/get-system-status";
-import { SystemStatusView } from "@/features/system-status/system-status-view";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/features/auth/current-user";
+import { SignInPanel } from "@/features/auth/sign-in-panel";
+import { SignOutButton } from "@/features/auth/sign-out-button";
+import { safeReturnPath } from "@/lib/auth/return-path";
+import { single } from "@/lib/search-params";
 
-async function CurrentSystemStatus() {
-  await connection(); // Check on every request, never at build time.
-  return <SystemStatusView status={await getSystemStatus()} />;
-}
-
-export default function HomePage() {
+export default async function HomePage({ searchParams }: PageProps<"/">) {
+  const params = await searchParams;
+  const returnPath = safeReturnPath(single(params.return_to));
+  const user = await getCurrentUser();
+  if (!user) return <SignInPanel returnPath={returnPath} problem={single(params.problem)} />;
+  if (returnPath !== "/") redirect(returnPath);
   return (
     <main className="mx-auto max-w-xl px-6 py-16">
-      <h1 className="text-2xl font-semibold">Knowledge & Workflow Engine</h1>
-      <p className="mt-2 text-muted">
-        The foundation is running. Sign-in and documents are not built yet.
-      </p>
-      <Suspense fallback={<p className="mt-10 text-muted">Checking services…</p>}>
-        <CurrentSystemStatus />
-      </Suspense>
+      <h1 className="text-2xl font-semibold">Welcome, {user.display_name ?? user.email}</h1>
+      <SignOutButton />
     </main>
   );
 }

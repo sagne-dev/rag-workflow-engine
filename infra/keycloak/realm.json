@@ -4,6 +4,8 @@
   "sslRequired": "none",
   "registrationAllowed": false,
   "accessTokenLifespan": 900,
+  "ssoSessionIdleTimeout": 28800,
+  "ssoSessionMaxLifespan": 86400,
   "clients": [
     {
       "clientId": "rag-dev-cli",
@@ -12,6 +14,35 @@
       "publicClient": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "rag-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "rag-web",
+      "name": "Web app",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${WEB_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/auth/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/"
+      },
       "protocolMappers": [
         {
           "name": "api-audience",
@@ -35,7 +66,12 @@
       "firstName": "Alice",
       "lastName": "Example",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "local-dev-only" }]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-dev-only"
+        }
+      ]
     },
     {
       "id": "00000000-0000-4000-8000-000000000002",
@@ -45,7 +81,12 @@
       "firstName": "Bob",
       "lastName": "Example",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "local-dev-only" }]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-dev-only"
+        }
+      ]
     },
     {
       "id": "00000000-0000-4000-8000-000000000003",
@@ -55,7 +96,12 @@
       "firstName": "Carol",
       "lastName": "Unverified",
       "enabled": true,
-      "credentials": [{ "type": "password", "value": "local-dev-only" }]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "local-dev-only"
+        }
+      ]
     }
   ]
 }

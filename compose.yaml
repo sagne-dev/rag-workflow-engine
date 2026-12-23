@@ -63,6 +63,8 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?copy .env.example to .env}
+      # Used by the WEB_CLIENT_SECRET placeholder in realm.json.
+      WEB_CLIENT_SECRET: ${WEB_CLIENT_SECRET:?run npm --prefix apps/web run setup}
       KC_HOSTNAME: http://localhost:8080
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
