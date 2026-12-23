@@ -4,15 +4,22 @@ Queries filter by tenant explicitly even though RLS also does.
 """
 
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Row, Select, func, select
+from sqlalchemy import Row, Select, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.pagination import PageParams
 from app.core.permissions import Role
 from app.modules.identity.models import User
-from app.modules.tenants.models import Membership, MembershipStatus, Tenant, TenantStatus
+from app.modules.tenants.models import (
+    Invitation,
+    Membership,
+    MembershipStatus,
+    Tenant,
+    TenantStatus,
+)
 
 type TenantRow = Row[Tenant, Role]
 type MemberRow = Row[Membership, User]
@@ -88,3 +95,63 @@ def has_other_active_owner(session: Session, *, tenant_id: UUID, user_id: UUID) 
         Membership.status == MembershipStatus.ACTIVE,
     )
     return session.scalar(query.limit(1)) is not None
+
+
+def is_member(
+    session: Session, *, tenant_id: UUID, email: str | None = None, user_id: UUID | None = None
+) -> bool:
+    query = (
+        select(Membership.id)
+        .join(User, User.id == Membership.user_id)
+        .where(Membership.tenant_id == tenant_id)
+    )
+    if email is not None:
+        query = query.where(User.email == email)
+    if user_id is not None:
+        query = query.where(User.id == user_id)
+    return session.scalar(query.limit(1)) is not None
+
+
+_OPEN = (Invitation.accepted_at.is_(None), Invitation.revoked_at.is_(None))
+
+
+def find_open_invitation(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    email: str | None = None,
+    invitation_id: UUID | None = None,
+) -> Invitation | None:
+    query = select(Invitation).where(Invitation.tenant_id == tenant_id, *_OPEN)
+    if email is not None:
+        query = query.where(Invitation.email == email)
+    if invitation_id is not None:
+        query = query.where(Invitation.id == invitation_id)
+    return session.scalars(query).one_or_none()
+
+
+def find_invitation_by_hash(session: Session, token_hash: str) -> Invitation | None:
+    return session.scalars(
+        select(Invitation).where(Invitation.token_hash == token_hash)
+    ).one_or_none()
+
+
+def list_open_invitations(
+    session: Session, *, tenant_id: UUID, page: PageParams
+) -> tuple[Sequence[Invitation], int]:
+    query = select(Invitation).where(Invitation.tenant_id == tenant_id, *_OPEN)
+    rows = session.scalars(
+        query.order_by(Invitation.created_at, Invitation.id).limit(page.limit).offset(page.offset)
+    ).all()
+    return rows, _count(session, query.with_only_columns(Invitation.id))
+
+
+def claim_invitation(session: Session, *, invitation_id: UUID, now: datetime) -> bool:
+    """Mark an invitation as used. The conditions make sure this succeeds only once."""
+    claimed = session.scalar(
+        update(Invitation)
+        .where(Invitation.id == invitation_id, *_OPEN, Invitation.expires_at > now)
+        .values(accepted_at=now)
+        .returning(Invitation.id)
+    )
+    return claimed is not None

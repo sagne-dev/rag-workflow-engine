@@ -5,6 +5,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.permissions import TenantActor
 from app.core.request_context import request_id_var
 from app.modules.audit.models import AuditEvent
 
@@ -15,13 +16,14 @@ class AuditAction(StrEnum):
     MEMBER_ROLE_CHANGED = "member.role_changed"
     MEMBER_REMOVED = "member.removed"
     MEMBER_LEFT = "member.left"
+    INVITATION_CREATED = "invitation.created"
+    INVITATION_REVOKED = "invitation.revoked"
+    INVITATION_ACCEPTED = "invitation.accepted"
 
 
 def record(
     session: Session,
-    *,
-    tenant_id: UUID,
-    actor_user_id: UUID,
+    actor: TenantActor,
     action: AuditAction,
     resource_id: UUID,
     details: dict[str, str] | None = None,
@@ -29,8 +31,8 @@ def record(
     """Record a completed change. Never put secrets or email addresses in `details`."""
     session.add(
         AuditEvent(
-            tenant_id=tenant_id,
-            actor_user_id=actor_user_id,
+            tenant_id=actor.tenant_id,
+            actor_user_id=actor.user_id,
             action=action.value,
             resource_type=action.value.partition(".")[0],
             resource_id=resource_id,

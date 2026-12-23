@@ -31,6 +31,9 @@ def _requests(tenant_id: str, user_id: str) -> list[tuple[str, str, dict[str, st
         ("GET", f"{base}/members", None),
         ("PATCH", f"{base}/members/{user_id}", {"role": "viewer"}),
         ("DELETE", f"{base}/members/{user_id}", None),
+        ("GET", f"{base}/invitations", None),
+        ("POST", f"{base}/invitations", {"email": "a@example.test", "role": "viewer"}),
+        ("DELETE", f"{base}/invitations/{uuid4()}", None),
     ]
 
 

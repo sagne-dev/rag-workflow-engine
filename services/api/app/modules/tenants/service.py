@@ -64,25 +64,20 @@ def create_tenant(session: Session, user: CurrentUser, data: TenantCreate) -> Te
             raise SlugTakenError from None
         raise
     session.add(Membership(tenant_id=tenant.id, user_id=user.id, role=Role.OWNER))
-    audit.record(
-        session,
-        tenant_id=tenant.id,
-        actor_user_id=user.id,
-        action=AuditAction.TENANT_CREATED,
-        resource_id=tenant.id,
-    )
-    return _tenant_response(tenant, Role.OWNER)
+    actor = TenantActor(tenant_id=tenant.id, user_id=user.id, role=Role.OWNER)
+    audit.record(session, actor, AuditAction.TENANT_CREATED, tenant.id)
+    return tenant_response(tenant, Role.OWNER)
 
 
 def list_tenants(session: Session, user: CurrentUser, page: PageParams) -> Page[TenantResponse]:
     rows, total = repository.list_tenants(session, user_id=user.id, page=page)
-    items = [_tenant_response(tenant, role) for tenant, role in rows]
+    items = [tenant_response(tenant, role) for tenant, role in rows]
     return Page(items=items, limit=page.limit, offset=page.offset, total=total)
 
 
 def get_tenant(session: Session, actor: TenantActor) -> TenantResponse:
     actor.require(Permission.TENANT_VIEW)
-    return _tenant_response(repository.get_tenant(session, actor.tenant_id), actor.role)
+    return tenant_response(repository.get_tenant(session, actor.tenant_id), actor.role)
 
 
 def update_tenant(session: Session, actor: TenantActor, data: TenantUpdate) -> TenantResponse:
@@ -90,8 +85,8 @@ def update_tenant(session: Session, actor: TenantActor, data: TenantUpdate) -> T
     tenant = repository.get_tenant(session, actor.tenant_id)
     if tenant.name != data.name:
         tenant.name = data.name
-        _audit(session, actor, AuditAction.TENANT_UPDATED, tenant.id)
-    return _tenant_response(tenant, actor.role)
+        audit.record(session, actor, AuditAction.TENANT_UPDATED, tenant.id)
+    return tenant_response(tenant, actor.role)
 
 
 def list_members(session: Session, actor: TenantActor, page: PageParams) -> Page[MemberResponse]:
@@ -112,7 +107,7 @@ def change_member_role(
         _ensure_owner_remains(session, membership)
         change = {"from": membership.role.value, "to": data.role.value}
         membership.role = data.role
-        _audit(session, actor, AuditAction.MEMBER_ROLE_CHANGED, user_id, change)
+        audit.record(session, actor, AuditAction.MEMBER_ROLE_CHANGED, user_id, change)
     return _member_response(membership, user)
 
 
@@ -128,7 +123,7 @@ def remove_member(session: Session, actor: TenantActor, user_id: UUID) -> None:
     _ensure_owner_remains(session, membership)
     session.delete(membership)
     action = AuditAction.MEMBER_LEFT if leaving else AuditAction.MEMBER_REMOVED
-    _audit(session, actor, action, user_id, {"role": membership.role.value})
+    audit.record(session, actor, action, user_id, {"role": membership.role.value})
 
 
 def _get_member(session: Session, actor: TenantActor, user_id: UUID) -> tuple[Membership, User]:
@@ -146,24 +141,7 @@ def _ensure_owner_remains(session: Session, membership: Membership) -> None:
         raise LastOwnerError
 
 
-def _audit(
-    session: Session,
-    actor: TenantActor,
-    action: AuditAction,
-    resource_id: UUID,
-    details: dict[str, str] | None = None,
-) -> None:
-    audit.record(
-        session,
-        tenant_id=actor.tenant_id,
-        actor_user_id=actor.user_id,
-        action=action,
-        resource_id=resource_id,
-        details=details,
-    )
-
-
-def _tenant_response(tenant: Tenant, role: Role) -> TenantResponse:
+def tenant_response(tenant: Tenant, role: Role) -> TenantResponse:
     return TenantResponse(
         id=tenant.id, name=tenant.name, slug=tenant.slug, role=role, created_at=tenant.created_at
     )
