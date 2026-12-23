@@ -1,8 +1,12 @@
 """Background tasks. Thin: the work itself is in the modules."""
 
+import logging
+from collections.abc import Callable
 from functools import lru_cache
 from uuid import UUID
 
+# Foreign keys resolve only if every model is loaded, including unused ones.
+import app.infrastructure.database.registry  # noqa: F401
 from app.core.config import get_settings
 from app.infrastructure.database.engine import build_engine
 from app.infrastructure.database.session import Database
@@ -13,7 +17,20 @@ from app.modules.ingestion import jobs
 from app.modules.ingestion.pipeline import IngestionPipeline
 from app.workers.celery_app import celery_app
 
+logger = logging.getLogger(__name__)
+
 _DISPATCH_LIMIT = 100
+
+
+def _guard(work: Callable[[], None]) -> None:
+    """Log only the type of an unexpected error; Celery would log its message.
+
+    Nothing is lost: the job stays in the database and is sent again.
+    """
+    try:
+        work()
+    except Exception as exc:
+        logger.error("Task failed", extra={"error_type": type(exc).__name__})
 
 
 @lru_cache
@@ -36,12 +53,16 @@ def _pipeline() -> IngestionPipeline:
 
 @celery_app.task(name="ingestion.process", ignore_result=True)  # type: ignore[untyped-decorator]
 def process_document(tenant_id: str, document_id: str) -> None:
-    _pipeline().process(UUID(tenant_id), UUID(document_id))
+    _guard(lambda: _pipeline().process(UUID(tenant_id), UUID(document_id)))
 
 
 @celery_app.task(name="ingestion.dispatch", ignore_result=True)  # type: ignore[untyped-decorator]
 def dispatch_jobs() -> None:
     """Send every due job: new ones whose message was lost, retries and dead runs."""
+    _guard(_dispatch)
+
+
+def _dispatch() -> None:
     with _database().transaction() as session:
         due = jobs.list_due(session, limit=_DISPATCH_LIMIT)
     publisher = CeleryJobPublisher(celery_app)

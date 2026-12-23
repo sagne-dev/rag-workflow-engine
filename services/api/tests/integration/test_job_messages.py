@@ -1,5 +1,6 @@
 """How workers learn about waiting jobs."""
 
+import logging
 import time
 from uuid import UUID, uuid4
 
@@ -48,3 +49,18 @@ def test_dispatcher_sends_waiting_jobs(
     monkeypatch.setattr(CeleryJobPublisher, "publish", lambda _, *ids: sent.append(ids))
     tasks.dispatch_jobs()
     assert sent == [(UUID(tenant_id), UUID(document_id))]
+
+
+def test_unexpected_errors_are_logged_without_their_message(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.workers import tasks  # Reads settings on import.
+
+    def broken() -> None:
+        raise ValueError("private text")
+
+    monkeypatch.setattr(tasks, "_dispatch", broken)
+    caplog.set_level(logging.DEBUG)
+    tasks.dispatch_jobs()
+    assert "Task failed" in caplog.text
+    assert "private text" not in str([record.__dict__ for record in caplog.records])
