@@ -3,7 +3,7 @@
 Secure organizational knowledge retrieval, grounded AI answers with citations, and controlled workflow automation.
 
 ## Status
-Phases 1 and 2 are complete. The API verifies logins and manages organizations, members, roles, invitations, and an audit log, with each organization isolated in the API and in the database. The web app is still a shell without a sign-in page (Phase 5). There is no document handling, AI, or workflow feature yet. See the [roadmap](docs/DEVELOPMENT_ROADMAP.md).
+Phases 1 and 2 are complete. The API verifies logins and manages organizations, members, roles, invitations, and an audit log, with each organization isolated in the API and in the database. The web app is still a shell without a sign-in page (Phase 5). There is no document handling, AI, or workflow feature yet.
 
 ## Requirements
 - Docker Desktop (with WSL 2 on Windows)
@@ -87,12 +87,9 @@ Web, from `apps/web`: `npm run lint`, `npm run typecheck`, `npm test`, `npm run 
 - `docs` — specifications and decisions
 
 ## Documentation
-- [Master build prompt](MASTER_PROMPT.md)
-- [PRD](docs/PRD.md)
 - [System design](docs/SYSTEM_DESIGN.md)
 - [Database design](docs/DATABASE_DESIGN.md)
 - [API specification](docs/API_SPECIFICATION.md)
 - [Security](docs/SECURITY.md)
-- [Development roadmap](docs/DEVELOPMENT_ROADMAP.md)
 - [Testing strategy](docs/TESTING_STRATEGY.md)
 - [Architecture decisions](docs/DECISIONS.md)

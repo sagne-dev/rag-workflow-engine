@@ -25,3 +25,8 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+
+# Private planning notes, kept only on this computer
+/MASTER_PROMPT.md
+/docs/PRD.md
+/docs/DEVELOPMENT_ROADMAP.md
