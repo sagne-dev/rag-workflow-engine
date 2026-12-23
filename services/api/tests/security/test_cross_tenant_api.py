@@ -88,6 +88,30 @@ def test_documents_are_invisible_to_other_tenants(victim: ApiUser, attacker: Api
     assert victim.documents("GET", victim_tenant, path).status_code == 200
 
 
+def test_search_and_conversations_refuse_outsiders(victim: ApiUser, attacker: ApiUser) -> None:
+    tenant_id = victim.create_tenant("victim-org")
+    question = {"question": "What is secret?"}
+    asked = victim.call("POST", tenant_id, "/chat/query", question).json()
+    path = f"/conversations/{asked['conversation_id']}"
+    for method, target, body in [
+        ("POST", "/search", {"query": "secret"}),
+        ("POST", "/chat/query", question),
+        ("GET", "/conversations", None),
+        ("GET", path, None),
+        ("DELETE", path, None),
+    ]:
+        assert error_of(attacker.call(method, tenant_id, target, body)) == DENIED, target
+        response = attacker.client.request(
+            method, f"/api/v1{target}", json=body, headers={"X-Tenant-ID": tenant_id}
+        )
+        assert error_of(response) == (401, "NOT_AUTHENTICATED"), target
+    own_tenant = attacker.get("/tenants").json()["items"][0]["id"]
+    for method in ("GET", "DELETE"):
+        response = attacker.call(method, own_tenant, path)
+        assert error_of(response) == (404, "CONVERSATION_NOT_FOUND")
+    assert victim.call("GET", tenant_id, path).status_code == 200
+
+
 def test_documents_need_login_and_a_valid_tenant_header(
     client: TestClient, attacker: ApiUser
 ) -> None:

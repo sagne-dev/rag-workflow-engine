@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.modules.chat.citations import Statement, UnverifiedAnswerError, verify
+from app.modules.chat.model_calls import ModelCall, log_unavailable, milliseconds_since
 from app.modules.chat.models import Outcome
 from app.modules.chat.prompts import ANSWER_INSTRUCTIONS, AnswerReply, answer_prompt
 from app.modules.llm.chat import (
@@ -19,16 +20,6 @@ from app.modules.retrieval.schemas import Passage
 logger = logging.getLogger(__name__)
 
 _ATTEMPTS = 2
-
-
-@dataclass(frozen=True, slots=True)
-class ModelCall:
-    """What one request to the provider cost."""
-
-    operation: str
-    input_tokens: int
-    output_tokens: int
-    latency_ms: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,14 +68,3 @@ class Answerer:
             outcome = Outcome.ANSWERED if statements else Outcome.NOT_FOUND
             return Answer(outcome, statements, tuple(calls))
         return Answer(Outcome.UNVERIFIED, calls=tuple(calls))
-
-
-def log_unavailable(exc: ChatUnavailableError) -> None:
-    """Name the cause for operators. Its message may contain document text, so omit it."""
-    logger.warning(
-        "AI provider unavailable", extra={"error_type": type(exc.__cause__ or exc).__name__}
-    )
-
-
-def milliseconds_since(started: float) -> int:
-    return round((time.perf_counter() - started) * 1000)

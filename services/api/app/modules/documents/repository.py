@@ -1,6 +1,6 @@
 """Persistence for documents. Documents being deleted are treated as gone."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from uuid import UUID
 
 from sqlalchemy import Select, func, select
@@ -21,6 +21,16 @@ def get(
 ) -> Document | None:
     query = _visible(tenant_id).where(Document.id == document_id)
     return session.scalars(query.with_for_update() if lock else query).one_or_none()
+
+
+def filenames(
+    session: Session, *, tenant_id: UUID, document_ids: Collection[UUID], keep: bool = False
+) -> dict[UUID, str]:
+    """Names of those that still exist. `keep` stops them from being erased meanwhile."""
+    query = _visible(tenant_id).where(Document.id.in_(document_ids)).order_by(Document.id)
+    if keep:
+        query = query.with_for_update(read=True, key_share=True)
+    return {document.id: document.filename for document in session.scalars(query)}
 
 
 def exists_with_content(session: Session, *, tenant_id: UUID, sha256: str) -> bool:

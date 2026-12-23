@@ -5,7 +5,7 @@ from http import HTTPStatus
 
 from app.core.errors import AppError
 from app.core.permissions import TenantActor
-from app.infrastructure.queue.rate_limit import RateLimiter
+from app.infrastructure.queue.rate_limit import DAY, RateLimiter
 
 
 class QuestionTooLongError(AppError):
@@ -21,6 +21,8 @@ class ChatLimits:
     limiter: RateLimiter
     max_question_chars: int
     searches_per_minute_per_user: int
+    questions_per_minute_per_user: int
+    questions_per_day_per_tenant: int
 
     def check_text(self, text: str) -> None:
         if len(text) > self.max_question_chars:
@@ -28,3 +30,13 @@ class ChatLimits:
 
     def count_search(self, actor: TenantActor) -> None:
         self.limiter.check(f"search:user:{actor.user_id}", limit=self.searches_per_minute_per_user)
+
+    def count_question(self, actor: TenantActor) -> None:
+        self.limiter.check(
+            f"question:user:{actor.user_id}", limit=self.questions_per_minute_per_user
+        )
+        self.limiter.check(
+            f"question:tenant:{actor.tenant_id}",
+            limit=self.questions_per_day_per_tenant,
+            window=DAY,
+        )

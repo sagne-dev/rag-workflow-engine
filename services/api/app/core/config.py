@@ -64,6 +64,8 @@ class Settings(_EnvSettings):
     uploads_per_minute_per_tenant: int = Field(60, ge=1)
     max_question_chars: int = Field(2000, ge=1, le=10_000)
     searches_per_minute_per_user: int = Field(30, ge=1)
+    questions_per_minute_per_user: int = Field(10, ge=1)
+    questions_per_day_per_tenant: int = Field(500, ge=1)
 
     @field_validator("database_url")
     @classmethod
