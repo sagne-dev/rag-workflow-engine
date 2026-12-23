@@ -11,6 +11,13 @@ Chunking, normalization, content hashing, RRF ranking, authorization decisions, 
 ## Integration tests
 FastAPI + PostgreSQL, RLS using the runtime DB role, Alembic migrations, Redis/Celery, storage adapter, and deterministic fake AI providers.
 
+## Browser tests
+`apps/web/tests/browser` drives the built web app in a real browser against the containers. Each test creates its own organization. They cover signing in and out, ended sessions, uploading (including files over 10 MB), asking and checking quotes, invitations, what each role sees and may do, isolation between organizations, requests from other websites, and the content policy.
+
+Every page is also scanned with axe on a phone and a desktop size, and for contrast in both color schemes; pictures of them end up in `apps/web/.playwright/results`. Such scans find only some accessibility problems. No test with a screen reader has been done.
+
+Components and helpers with rules of their own have unit tests in `apps/web/tests`.
+
 ## End-to-end journeys
 1. Create user and organization.
 2. Add/invite a member.
@@ -44,4 +51,4 @@ The grading compares fixed facts and does not use a second AI as judge. The ques
 `uv run pytest -s tests/performance/measure_search.py` measures search speed with 50,000 passages. It takes about a minute.
 
 ## CI
-Run backend format/lint/type checks/tests, frontend lint/type/tests/build, migration validation, and security-focused tests. Report actual commands and results; never claim tests passed unless they ran.
+Run backend format/lint/type checks/tests, frontend lint/type/tests/build, browser tests, migration validation, and security-focused tests. Report actual commands and results; never claim tests passed unless they ran.

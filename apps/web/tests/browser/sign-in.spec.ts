@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./people";
+import { signInAnew } from "./people";
 
 test("signing in and out", async ({ page, context }) => {
   const problems: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") problems.push(message.text());
   });
-  await signIn(page, "alice");
+  await signInAnew(page, "alice");
   await expect(page).toHaveURL("/");
 
   const cookies = await context.cookies("http://localhost:3000");

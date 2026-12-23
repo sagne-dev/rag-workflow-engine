@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createOrganization } from "./organizations";
-import { signIn } from "./people";
+import { signIn, signInAnew } from "./people";
 
 test("an organization is invisible to people outside it", async ({ browser }) => {
   const alice = await (await browser.newContext()).newPage();
@@ -16,10 +16,10 @@ test("an organization is invisible to people outside it", async ({ browser }) =>
 });
 
 test("a visitor signs in and arrives at the page they opened", async ({ page }) => {
-  await signIn(page, "alice");
+  await signInAnew(page, "alice");
   const address = await createOrganization(page);
   await page.getByRole("button", { name: "Sign out" }).click();
-  await signIn(page, "alice", `${address}/settings`);
+  await signInAnew(page, "alice", `${address}/settings`);
   await expect(page).toHaveURL(`${address}/settings`);
 });
 

@@ -3,7 +3,7 @@
 Secure organizational knowledge retrieval, grounded AI answers with citations, and controlled workflow automation.
 
 ## Status
-Phases 1 to 4 are complete. The API verifies logins and manages organizations, members, roles, invitations, and an audit log. It accepts PDF and text files, which background workers split into chunks and embed. Members can search the documents and ask questions; every statement of an answer comes with an exact quote that the server has found in the document. Conversations are private to the person who started them. Each organization is isolated in the API and in the database. The web app is still a shell without a sign-in page (Phase 5), and there are no workflows (Phase 6).
+Phases 1 to 5 are complete: people can use the platform in the browser. The API verifies logins and manages organizations, members, roles, invitations, and an audit log. It accepts PDF and text files, which background workers split into chunks and embed. Members can search the documents and ask questions; every statement of an answer comes with an exact quote that the server has found in the document. Conversations are private to the person who started them. Each organization is isolated in the API and in the database. In the web app people sign in, upload and manage documents, ask questions and check the quotes, and invite and manage members. It runs only on your own computer so far (hosting is Phase 7), and there are no workflows (Phase 6).
 
 ## Requirements
 - Docker Desktop (with WSL 2 on Windows)
@@ -20,6 +20,12 @@ Copy-Item .env.example .env
 ```
 
 If you already have a `.env`, add the `AUTH_*` and `KEYCLOAK_*` lines from `.env.example` to it instead.
+
+Create the web app's settings. This writes random secrets to `apps/web/.env.local` and, if it is missing, `WEB_CLIENT_SECRET` to `.env`; it never overwrites anything:
+
+```powershell
+npm --prefix apps/web run setup
+```
 
 ```powershell
 docker compose up --build --detach --wait postgres redis keycloak api worker scheduler
@@ -39,10 +45,14 @@ npm --prefix apps/web run dev
 - API docs: http://localhost:8000/docs
 - Readiness: http://localhost:8000/api/v1/health/ready
 
+Sign in as a test user: `alice` or `bob`, or `carol`, whose email address is unverified. They exist only on your computer; the password is in `infra/keycloak/realm.json`. To see how an organization looks to someone else, invite `bob@example.test` and open the link in a private window.
+
+Open the web app as `localhost`, not `127.0.0.1`: sign-in works only at the registered address. After `npm --prefix apps/web run build`, `npm --prefix apps/web run start` runs it as in production, which is noticeably faster.
+
 Database passwords in `.env` apply only when the volume is first created.
 
 ### Call the API as a test user
-The local Keycloak has three test users: `alice` and `bob`, and `carol`, whose email is unverified. They exist only on your computer; the password is in `infra/keycloak/realm.json`. Get a token, valid for a few minutes:
+The web app is not needed for this. Get a token, valid for a few minutes:
 
 ```powershell
 $token = (Invoke-RestMethod -Method Post http://127.0.0.1:8080/realms/rag-local/protocol/openid-connect/token -Body @{ client_id = "rag-dev-cli"; grant_type = "password"; scope = "openid"; username = "alice"; password = (Read-Host "Password") }).access_token
@@ -115,6 +125,8 @@ uv run pytest -m integration
 ```
 
 Web, from `apps/web`: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+
+With the containers running and the web app built, `npm run test:browser` uses it as a person would, in about three minutes. Windows' own Edge is used; elsewhere run `npx playwright install chromium` first. It leaves organizations with addresses starting with `browser-` in the local database.
 
 ## Layout
 - `apps/web` — Next.js web app

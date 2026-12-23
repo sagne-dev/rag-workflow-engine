@@ -12,6 +12,17 @@ Treat browser input, uploaded files, extracted text, retrieved chunks, model out
 - Access tokens stay valid until they expire, but membership and role are read on every request, so removal from an organization takes effect immediately.
 - Removing a member does not revoke invitations they created; review open invitations as well.
 
+## Web app and sessions
+- People enter their password only at the login server. The web app uses the authorization code flow with PKCE, state, and nonce.
+- Tokens never reach the browser. It holds only a random session ID in an `httpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS). Redis stores a hash of the ID and the tokens encrypted with a key that only the web server has.
+- A session ends after 8 hours without use and after 24 hours in any case. Signing out also ends the login server's session.
+- Changes are accepted only from the web app's own pages: Next.js checks the origin of server actions, and `forRoute` checks it for route handlers. Every new route handler that changes something must use it.
+- The organization in the address is looked up among the user's own, and the API checks it again. Hiding a button is never the protection.
+- Answers, quotes, names, and file names are displayed as plain text, never as HTML or Markdown.
+- A content security policy with a new nonce for each page blocks foreign scripts and framing.
+- The secret of an invitation link follows the `#`, so browsers do not send it to servers. The page moves it out of the address bar.
+- Locally the web server listens only on this computer and uses HTTP. Hosting it needs HTTPS, which is part of Phase 7.
+
 ## Tenant isolation
 - Verify membership in the API.
 - Apply RLS to every tenant-owned table.

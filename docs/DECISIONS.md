@@ -20,7 +20,7 @@
 **Status:** Accepted (2026-12-22). Every tenant member can see all tenant documents in the MVP. Conversations are private to their creator. Requesters cannot approve their own sensitive workflow runs. Chat does not stream at first, so citations are validated before display.
 
 ## ADR-007 — Standard OIDC login
-**Status:** Accepted. Token verification implemented in Phase 2; the browser sign-in flow is planned for Phase 5. The API accepts any standards-compliant OIDC issuer; Keycloak is used locally. Users are identified by issuer and subject, not email. The web app keeps tokens in a server-side session with `httpOnly` cookies.
+**Status:** Accepted. Token verification implemented in Phase 2 and the browser sign-in flow in Phase 5 (see ADR-026). The API accepts any standards-compliant OIDC issuer; Keycloak is used locally. Users are identified by issuer and subject, not email. The web app keeps tokens in a server-side session with `httpOnly` cookies.
 
 ## ADR-008 — Tenant selection
 **Status:** Accepted. Implemented in Phase 2 for tenant IDs in the URL and in Phase 3 for the header, used by routes without one. `X-Tenant-ID` selects a tenant but grants nothing: membership is checked on every request before the transaction-local tenant context is set.
@@ -75,3 +75,12 @@
 
 ## ADR-025 — Conversations
 **Status:** Accepted, implemented in Phase 4. Private to the creator, enforced by row-level security on both tenant and user. A question is saved together with its answer, so an outage leaves nothing half-finished. Citations point to the document and page, not the passage, because reprocessing replaces passages. They disappear with their document.
+
+## ADR-026 — Sessions on the web server
+**Status:** Accepted, implemented in Phase 5. The web server signs people in with `openid-client` and keeps their tokens encrypted in Redis; the browser gets only a random ID. A stolen script or browser extension therefore finds no token, and signing out works at once. If Redis is lost, everyone signs in again.
+
+## ADR-027 — Rendering for each request
+**Status:** Accepted, implemented in Phase 5. A strict content policy needs a new nonce for every page, which rules out prerendered and cached pages. Everything behind the sign-in is personal and changes often, so little would be gained by caching.
+
+## ADR-028 — The API says what a role may do
+**Status:** Accepted, implemented in Phase 5. Responses about an organization include the caller's permissions and manageable roles. The web app hides what is not allowed without a second copy of the role matrix.

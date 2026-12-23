@@ -23,7 +23,7 @@ flowchart TB
 ```
 
 ## Components
-- Web: workspace switcher, document library, chat, citations, workflow UI, members, usage.
+- Web: sign-in and sessions, organizations, documents, chat with citations, members, settings. Workflow and usage pages follow with those phases.
 - API: authentication, tenant membership, validation, authorization, orchestration.
 - Identity: users, tenants, memberships, roles, invitations.
 - Documents: upload, metadata, lifecycle, storage references.
@@ -35,6 +35,12 @@ flowchart TB
 - Integrations: specific external provider adapters.
 - Workers: long-running ingestion and workflow tasks.
 - Observability: request IDs, logs, traces, metrics, audit.
+
+## Web requests
+1. The browser talks only to the web server and identifies itself with a session cookie.
+2. The web server finds the session in Redis, renews the access token if needed, and calls the API with it. One request at a time renews it, so parallel requests do not use a refresh token twice.
+3. Pages are rendered on the server with current data. Changes are server actions, after which the page shows the new state.
+4. Uploads and questions use route handlers under `/api` instead: uploads need progress and may exceed the limits of actions, and a question can take a minute, during which other actions would have to wait.
 
 ## Document flow
 1. Check login, membership, role, and rate limits.
@@ -71,11 +77,10 @@ repo/
 ├── apps/
 │   └── web/
 │       ├── src/app/
-│       ├── src/components/{ui,layout,features}/
-│       ├── src/features/{auth,documents,chat,workflows,members,usage}/
-│       ├── src/lib/{api-client,auth,utils}/
-│       ├── src/hooks/
-│       └── tests/
+│       ├── src/components/{ui,layout}/
+│       ├── src/features/{auth,organizations,invitations,members,documents,chat}/
+│       ├── src/lib/{api-client,auth}/
+│       └── tests/{lib,features,browser}/
 ├── services/
 │   └── api/
 │       ├── app/

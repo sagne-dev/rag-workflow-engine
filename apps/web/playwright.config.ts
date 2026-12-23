@@ -7,7 +7,7 @@ export default defineConfig({
   testDir: "tests/browser",
   outputDir: ".playwright/results",
   forbidOnly: Boolean(process.env.CI),
-  workers: 2,
+  workers: process.env.CI ? 2 : 3,
   timeout: 45_000,
   expect: { timeout: 10_000 },
   reporter: "list",

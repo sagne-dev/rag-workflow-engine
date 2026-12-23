@@ -25,7 +25,7 @@ Example error:
 ### Identity and tenants
 - `GET /auth/me`
 - `POST /tenants` — `name` and `slug`. Any signed-in user; the creator becomes owner.
-- `GET /tenants` — the caller's organizations and role in each.
+- `GET /tenants` — the caller's organizations and role in each. `permissions` and `manageable_roles` list what that role may do and whom it may invite, change, or remove, so that clients can hide the rest. They are only a hint: every request is checked.
 - `GET /tenants/{tenant_id}`
 - `PATCH /tenants/{tenant_id}` — `name` only; the slug never changes.
 
