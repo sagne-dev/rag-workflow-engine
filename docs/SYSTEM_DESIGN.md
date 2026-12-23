@@ -37,15 +37,16 @@ flowchart TB
 - Observability: request IDs, logs, traces, metrics, audit.
 
 ## Document flow
-1. Authenticate and authorize upload.
-2. Validate file size, type, signature, and tenant.
-3. Store file privately.
-4. Create document record and queue job.
-5. Worker extracts and normalizes text.
-6. Hash content and skip unchanged content.
-7. Split into chunks with page/section metadata.
-8. Generate embeddings and persist tenant-owned chunks.
-9. Update ingestion status and emit telemetry.
+1. Check login, membership, role, and rate limits.
+2. Receive the file, checking its size and content.
+3. Store it privately and save the document and its job in one transaction. Answer `202`.
+4. Notify the workers through Redis. If that fails, the scheduler resends every due job each 15 seconds.
+5. A worker claims the job for ten minutes. Duplicate messages find nothing to claim.
+6. Extract, clean, and split the text into chunks of about 2,000 characters that never cross a page.
+7. Embed the chunks, reusing embeddings of unchanged text, and record usage.
+8. Replace all chunks and mark the document `indexed` in one transaction, but only if the claim is still valid.
+
+Temporary failures are retried up to five times with growing delays; unreadable files fail at once. Deletion follows the same path and is retried until it succeeds.
 
 ## RAG flow
 1. Authenticate and resolve tenant membership.
@@ -111,7 +112,7 @@ module/
 Route handlers stay thin. Services hold use cases. Repositories handle persistence. Provider adapters isolate vendors.
 
 ## Deployment
-Local: web, API, Celery worker, PostgreSQL/pgvector, Redis. Production: separately deploy web/API/worker, managed PostgreSQL, Redis, private object storage, secret manager, telemetry backend.
+Local: web, API, Celery worker and scheduler, PostgreSQL/pgvector, Redis. Production: separately deploy web/API/worker and exactly one scheduler, managed PostgreSQL, Redis, private object storage, secret manager, telemetry backend.
 
 ## Reliability
 Use timeouts, bounded retries, exponential backoff with jitter, idempotent jobs, queue monitoring, file/context limits, and measured indexes. Cache keys must include tenant and authorization/source-version context. Do not retry non-idempotent external actions unless provider idempotency or reconciliation exists.

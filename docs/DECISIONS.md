@@ -10,7 +10,7 @@
 **Status:** Accepted. Define chat and embedding interfaces to reduce vendor coupling. Configure model and vector dimensions explicitly.
 
 ## ADR-004 — Redis + Celery
-**Status:** Planned/accepted for async processing. Use workers for ingestion and long-running jobs. Ensure idempotency, retries, and queue monitoring.
+**Status:** Accepted, implemented in Phase 3 (see ADR-017). Use workers for ingestion and long-running jobs. Ensure idempotency, retries, and queue monitoring.
 
 ## ADR-005 — Defense-in-depth tenant isolation
 **Status:** Accepted. Enforce membership in the API and RLS in PostgreSQL. Use transaction-local tenant context and test with the runtime DB role.
@@ -23,7 +23,7 @@
 **Status:** Accepted. Token verification implemented in Phase 2; the browser sign-in flow is planned for Phase 5. The API accepts any standards-compliant OIDC issuer; Keycloak is used locally. Users are identified by issuer and subject, not email. The web app keeps tokens in a server-side session with `httpOnly` cookies.
 
 ## ADR-008 — Tenant selection
-**Status:** Accepted. The membership check is implemented in Phase 2 for tenant IDs in the URL; the header is planned for Phase 3, for routes without one. `X-Tenant-ID` selects a tenant but grants nothing: membership is checked on every request before the transaction-local tenant context is set.
+**Status:** Accepted. Implemented in Phase 2 for tenant IDs in the URL and in Phase 3 for the header, used by routes without one. `X-Tenant-ID` selects a tenant but grants nothing: membership is checked on every request before the transaction-local tenant context is set.
 
 ## ADR-009 — Separate database roles
 **Status:** Accepted, implemented in Phase 1. `app_owner` owns the schema and runs migrations. `app_user` serves the API and worker, owns nothing, and cannot bypass RLS. Each migration grants `app_user` only the table privileges it needs.
@@ -48,3 +48,15 @@
 
 ## ADR-016 — Audit scope
 **Status:** Accepted, implemented in Phase 2. Audit events record completed changes and are append-only for the application. Refused requests go to the application log instead, so that outsiders cannot write to an organization's audit log.
+
+## ADR-017 — PostgreSQL holds the jobs
+**Status:** Accepted, implemented in Phase 3. A job is saved in the same transaction as its document; Redis messages are only hints and may be lost or repeated. A run may save its result only while its claim is current, so crashed, slow, or duplicate runs cannot corrupt a document.
+
+## ADR-018 — PDF parsing in a separate process
+**Status:** Accepted, implemented in Phase 3. `pypdf` runs in a short-lived process with limits and an empty environment, so a hostile PDF cannot exhaust a worker or read its secrets from the environment. Stronger isolation, such as a container without network access, is left for production hardening.
+
+## ADR-019 — Embeddings
+**Status:** Accepted, implemented in Phase 3. OpenAI `text-embedding-3-small` with 1,536 dimensions, behind an interface. Each chunk records its model, because vectors of different models cannot be compared. A local fake provider serves development and tests and is refused in production. The search index is chosen in Phase 4, with real queries to measure.
+
+## ADR-020 — Permanent deletion
+**Status:** Accepted, implemented in Phase 3. Deleting hides a document at once and then erases it; there is no archive or undo. The audit log keeps the document's ID but not its name.

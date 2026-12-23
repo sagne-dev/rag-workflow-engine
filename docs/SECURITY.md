@@ -22,12 +22,14 @@ Treat browser input, uploaded files, extracted text, retrieved chunks, model out
 - Cache keys must include tenant and authorization/source-version scope.
 
 ## File security
-- Allowlist formats and enforce file-size limits.
-- Validate file signatures, not just extensions/MIME.
-- Store files privately with server-generated keys.
-- Prevent path traversal.
-- Use parser isolation and resource limits.
-- Do not execute macros or embedded active content.
+- Login, membership, role, and rate limits are checked before the file is read. If the limits cannot be checked, uploads are refused.
+- Only PDF and UTF-8 text are accepted, judged by content as well as name. The size limit applies while the file arrives.
+- Files are stored privately under server-generated keys. The original name is only displayed, never used as a path.
+- PDFs are parsed in a separate process with time and page limits and no access to secrets through its environment. On Linux it also has memory and CPU limits. It still runs as the worker's user, with that user's network and file access.
+- Embedded scripts are never executed. Files are not scanned for viruses, and originals cannot be downloaded.
+- With `EMBEDDING_PROVIDER=openai`, document text is sent to OpenAI.
+- Deleting a document erases its file, chunks, and record from the live system. Audit events, usage records, and any database backups remain.
+- A crash at the exact moment an upload is saved can leave a private file without a record. Nothing can reach it, but nothing removes it either.
 - Protect URL ingestion against SSRF.
 
 ## RAG and prompt injection

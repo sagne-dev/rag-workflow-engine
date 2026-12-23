@@ -3,6 +3,8 @@
 ## Running database tests
 Tests marked `integration` need the containers and use a disposable `rag_engine_test` database, never the development one. Set `TEST_DATABASE_SUFFIX` to give each pytest process its own when running several at once.
 
+Ingestion tests run the worker's pipeline directly, so failures such as a crashed worker or a deletion during processing can be timed exactly. AI providers are replaced by the local fake one; tests never call OpenAI.
+
 ## Unit tests
 Chunking, normalization, content hashing, RRF ranking, authorization decisions, workflow transitions, usage calculations, and citation validation.
 

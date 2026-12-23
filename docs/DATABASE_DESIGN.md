@@ -17,10 +17,13 @@ Use PostgreSQL, pgvector, SQLAlchemy 2.x, and Alembic. PostgreSQL is the source 
 `id UUID PK`, `tenant_id FK`, `email`, `role`, `token_hash`, `expires_at`, `accepted_at`, `revoked_at`, `created_by`, `created_at`. Store token hashes, not raw invitation tokens. At most one open invitation per tenant and email.
 
 ### documents
-`id UUID PK`, `tenant_id FK`, `uploaded_by FK`, `filename`, `mime_type`, `size_bytes`, `storage_key`, `content_sha256`, `status`, `error_code`, `metadata JSONB`, `created_at`, `updated_at`, `indexed_at`. Status: queued, processing, indexed, failed, archived.
+`id UUID PK`, `tenant_id FK`, `uploaded_by FK`, `filename`, `media_type`, `size_bytes`, `content_sha256`, `status`, `error_code`, `page_count`, `created_at`, `updated_at`, `indexed_at`. Status: queued, processing, indexed, failed, deleting. Content is unique per tenant, ignoring documents being deleted. The storage key is derived from the tenant and document IDs.
 
 ### document_chunks
-`id UUID PK`, `tenant_id FK`, `document_id FK`, `chunk_index`, `content`, `content_hash`, `page_number`, `section_title`, `token_count`, `embedding VECTOR(n)`, `search_vector TSVECTOR`, `metadata JSONB`, `created_at`. Ensure chunk tenant matches document tenant using composite constraints or equivalent safeguards.
+`id UUID PK`, `tenant_id FK`, `document_id`, `chunk_index`, `page_number`, `content`, `content_hash`, `embedding VECTOR(1536)`, `embedding_model`, `created_at`. A composite foreign key ensures that a chunk's tenant matches its document's. Phase 4 adds `search_vector TSVECTOR` and the search indexes.
+
+### ingestion_jobs
+`document_id PK`, `tenant_id FK`, `kind` (index, delete), `attempts`, `claim_id`, `available_at`. A row exists while work remains, at most one per document. It holds only IDs and times, because the dispatcher can read it for every tenant.
 
 ### conversations
 `id UUID PK`, `tenant_id FK`, `created_by FK`, `title`, `created_at`, `updated_at`.
@@ -41,7 +44,7 @@ Use PostgreSQL, pgvector, SQLAlchemy 2.x, and Alembic. PostgreSQL is the source 
 `id UUID PK`, `tenant_id FK`, `provider`, `display_name`, `status`, `secret_reference`, `configuration JSONB`, timestamps. Store secret-manager references, never raw secrets.
 
 ### usage_records
-`id UUID PK`, `tenant_id FK`, `user_id`, `operation`, `provider`, `model`, `input_tokens`, `output_tokens`, `estimated_cost`, `latency_ms`, `created_at`. Label cost as estimated.
+`id UUID PK`, `tenant_id FK`, `user_id`, `operation`, `provider`, `model`, `input_tokens`, `output_tokens`, `latency_ms`, `created_at`. The runtime role can only read and insert. Costs, labelled as estimated, come in Phase 7.
 
 ### audit_events
 `id UUID PK`, `tenant_id FK`, `actor_user_id`, `action`, `resource_type`, `resource_id`, `outcome`, `request_id`, `metadata JSONB`, `created_at`. Never store raw secrets or email addresses. The runtime role can only read and insert.
@@ -53,6 +56,7 @@ erDiagram
  TENANTS ||--o{ MEMBERSHIPS : contains
  TENANTS ||--o{ DOCUMENTS : owns
  DOCUMENTS ||--o{ DOCUMENT_CHUNKS : contains
+ DOCUMENTS ||--o| INGESTION_JOBS : awaits
  TENANTS ||--o{ CONVERSATIONS : owns
  CONVERSATIONS ||--o{ MESSAGES : contains
  MESSAGES ||--o{ MESSAGE_CITATIONS : cites
@@ -70,6 +74,7 @@ Only `app/infrastructure/database/session.py` sets these transaction-local setti
 | `app.user_id` | user resolution | reading the caller's memberships and organizations |
 | `app.tenant_id` | membership check, or a valid invitation | that tenant's data |
 | `app.invitation_hash` | receiving an invitation token | reading that one invitation |
+| `app.job_dispatch` | nothing; used only by the scheduler's task | reading the job list of every tenant |
 
 ## RLS pattern
 Enable and force RLS on tenant-owned tables. Example policy (adapt to actual runtime role and transaction setup):

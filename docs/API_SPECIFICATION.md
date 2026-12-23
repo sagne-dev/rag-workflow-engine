@@ -52,11 +52,38 @@ Example error:
 | 503 | `AUTH_UNAVAILABLE` (login server cannot be reached) |
 
 ### Documents
-- `POST /documents` — multipart upload, returns `202 Accepted` and document ID/status.
-- `GET /documents` — paginated list and status filter.
+Every request needs the header `X-Tenant-ID: <organization ID>`. It selects an organization but grants nothing; membership is checked each time.
+
+- `POST /documents` — multipart form with one `file`. Returns `202` and the document. Processing continues in the background.
+- `GET /documents` — newest first; optional `status` filter.
 - `GET /documents/{document_id}`
-- `DELETE /documents/{document_id}`
-- `POST /documents/{document_id}/reprocess`
+- `DELETE /documents/{document_id}` — permanent. The document disappears at once; its file and text are erased shortly afterwards.
+- `POST /documents/{document_id}/reprocess` — index a finished or failed document again. Returns `202`.
+
+Files must be PDF or UTF-8 text (`.pdf`, `.txt`, `.md`), at most 20 MB and 500 pages. A user can upload or reprocess 20 times per minute, an organization 60 times, and an organization can hold 1,000 documents. All limits are configurable. The same file cannot be added twice to one organization.
+
+`status` is `queued`, `processing`, `indexed`, or `failed`. A failed document has an `error_code`:
+
+| Code | Meaning |
+|---|---|
+| `NO_TEXT_FOUND` | No text, for example a scanned PDF. Text recognition (OCR) is not supported. |
+| `PDF_ENCRYPTED` | The PDF needs a password. |
+| `PDF_DAMAGED` | The PDF cannot be read. |
+| `PDF_TOO_COMPLEX` | Reading the PDF took too much time or memory. |
+| `TOO_MANY_PAGES`, `TEXT_TOO_LONG` | Over the limit. |
+| `EMBEDDING_REJECTED` | The AI provider refused the text. |
+| `PROCESSING_FAILED` | Repeated temporary failures. Reprocessing may succeed. |
+
+| Status | Error codes |
+|---|---|
+| 403 | `TENANT_ACCESS_DENIED`, `PERMISSION_DENIED` |
+| 404 | `DOCUMENT_NOT_FOUND` |
+| 409 | `DOCUMENT_EXISTS`, `DOCUMENT_LIMIT_REACHED`, `DOCUMENT_BUSY` (already being processed) |
+| 413 | `FILE_TOO_LARGE`, `REQUEST_TOO_LARGE` |
+| 415 | `FILE_TYPE_NOT_SUPPORTED` |
+| 422 | `VALIDATION_ERROR`, `FILE_MISSING`, `FILE_EMPTY` |
+| 429 | `RATE_LIMITED`, with a `Retry-After` header |
+| 503 | `TEMPORARILY_UNAVAILABLE` (limits cannot be checked) |
 
 ### Conversations and chat
 - `POST /conversations`
@@ -102,7 +129,9 @@ Never return credentials in API responses.
 | Capability | Owner | Admin | Member | Viewer |
 |---|---:|---:|---:|---:|
 | View authorized documents | Yes | Yes | Yes | Yes |
-| Upload documents | Yes | Yes | Configurable | No |
+| Upload documents | Yes | Yes | Yes | No |
+| Delete documents | Yes | Yes | Own uploads | No |
+| Reprocess documents | Yes | Yes | No | No |
 | Ask questions | Yes | Yes | Yes | Yes |
 | View organization | Yes | Yes | Yes | Yes |
 | Rename organization | Yes | Yes | No | No |
