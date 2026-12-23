@@ -3,6 +3,7 @@
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from alembic import command
@@ -114,10 +115,21 @@ def database(engine: Engine) -> Database:
     return Database(engine)
 
 
+class RecordingPublisher:
+    """Keeps test jobs away from the real worker."""
+
+    def __init__(self) -> None:
+        self.published: list[tuple[UUID, UUID]] = []
+
+    def publish(self, tenant_id: UUID, document_id: UUID) -> None:
+        self.published.append((tenant_id, document_id))
+
+
 @pytest.fixture
 def client(test_settings: Settings, engine: Engine) -> Iterator[TestClient]:
     """The full API on the test database, accepting tokens from `tests.tokens`."""
     app = create_app(test_settings)
     app.state.token_verifier = make_verifier()
+    app.state.job_publisher = RecordingPublisher()
     with TestClient(app) as test_client:
         yield test_client

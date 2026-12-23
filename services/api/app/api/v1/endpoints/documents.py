@@ -4,12 +4,13 @@ from http import HTTPStatus
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from app.api.dependencies import SelectedTenantActorDep, SessionDep, TenantAccessDep
 from app.core.pagination import Page, PageDep
+from app.infrastructure.queue.publisher import JobPublisher
 from app.modules.documents import service
 from app.modules.documents.exceptions import FileMissingError
 from app.modules.documents.models import DocumentStatus
@@ -39,11 +40,23 @@ def get_uploader(request: Request) -> DocumentUploader:
     return uploader
 
 
+def get_publisher(request: Request) -> JobPublisher:
+    publisher: JobPublisher = request.app.state.job_publisher
+    return publisher
+
+
+# Background tasks run after the transaction has committed and the response was sent,
+# so a worker always finds the job it is told about.
+PublisherDep = Annotated[JobPublisher, Depends(get_publisher)]
+
+
 @router.post("", status_code=HTTPStatus.ACCEPTED, openapi_extra=_UPLOAD_SCHEMA)
 async def upload_document(
     request: Request,
     access: TenantAccessDep,
     uploader: Annotated[DocumentUploader, Depends(get_uploader)],
+    publisher: PublisherDep,
+    background: BackgroundTasks,
 ) -> DocumentResponse:
     """Accept a file for processing. Poll the document's status for the outcome."""
     # An `UploadFile` parameter would read the whole body before these checks.
@@ -52,7 +65,9 @@ async def upload_document(
         upload = form.get("file")
         if not isinstance(upload, UploadFile):
             raise FileMissingError
-        return await run_in_threadpool(uploader.store, access, upload.filename, upload.file)
+        document = await run_in_threadpool(uploader.store, access, upload.filename, upload.file)
+    background.add_task(publisher.publish, access.tenant_id, document.id)
+    return document
 
 
 @router.get("")
@@ -73,6 +88,13 @@ def get_document(
 
 
 @router.delete("/{document_id}", status_code=HTTPStatus.NO_CONTENT)
-def delete_document(document_id: UUID, session: SessionDep, actor: SelectedTenantActorDep) -> None:
+def delete_document(
+    document_id: UUID,
+    session: SessionDep,
+    actor: SelectedTenantActorDep,
+    publisher: PublisherDep,
+    background: BackgroundTasks,
+) -> None:
     """Delete permanently. The file and its chunks are erased shortly afterwards."""
     service.delete_document(session, actor, document_id)
+    background.add_task(publisher.publish, actor.tenant_id, document_id)

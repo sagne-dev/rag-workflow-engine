@@ -1,0 +1,49 @@
+"""Background tasks. Thin: the work itself is in the modules."""
+
+from functools import lru_cache
+from uuid import UUID
+
+from app.core.config import get_settings
+from app.infrastructure.database.engine import build_engine
+from app.infrastructure.database.session import Database
+from app.infrastructure.providers.factory import build_embeddings
+from app.infrastructure.queue.publisher import CeleryJobPublisher
+from app.infrastructure.storage.local import LocalFileStorage
+from app.modules.ingestion import jobs
+from app.modules.ingestion.pipeline import IngestionPipeline
+from app.workers.celery_app import celery_app
+
+_DISPATCH_LIMIT = 100
+
+
+@lru_cache
+def _database() -> Database:
+    # On first use, not on import: connections must not be shared between the
+    # worker's forked processes.
+    return Database(build_engine(get_settings()))
+
+
+@lru_cache
+def _pipeline() -> IngestionPipeline:
+    settings = get_settings()
+    return IngestionPipeline(
+        database=_database(),
+        storage=LocalFileStorage(settings.local_storage_path),
+        embedder=build_embeddings(settings),
+        max_pdf_pages=settings.max_pdf_pages,
+    )
+
+
+@celery_app.task(name="ingestion.process", ignore_result=True)  # type: ignore[untyped-decorator]
+def process_document(tenant_id: str, document_id: str) -> None:
+    _pipeline().process(UUID(tenant_id), UUID(document_id))
+
+
+@celery_app.task(name="ingestion.dispatch", ignore_result=True)  # type: ignore[untyped-decorator]
+def dispatch_jobs() -> None:
+    """Send every due job: new ones whose message was lost, retries and dead runs."""
+    with _database().transaction() as session:
+        due = jobs.list_due(session, limit=_DISPATCH_LIMIT)
+    publisher = CeleryJobPublisher(celery_app)
+    for tenant_id, document_id in due:
+        publisher.publish(tenant_id, document_id)

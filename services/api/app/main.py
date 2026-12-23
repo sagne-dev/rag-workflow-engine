@@ -15,6 +15,8 @@ from app.core.middleware import REQUEST_ID_HEADER, BodyLimitMiddleware, RequestC
 from app.infrastructure.auth.token_verifier import JwksKeySource, TokenVerifier
 from app.infrastructure.database.engine import build_engine, check_database
 from app.infrastructure.database.session import Database
+from app.infrastructure.queue.celery_factory import create_celery
+from app.infrastructure.queue.publisher import CeleryJobPublisher
 from app.infrastructure.queue.rate_limit import RateLimiter
 from app.infrastructure.queue.redis_client import build_redis, check_redis
 from app.infrastructure.storage.local import LocalFileStorage
@@ -63,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             documents_per_tenant=settings.max_documents_per_tenant,
         ),
     )
+    app.state.job_publisher = CeleryJobPublisher(create_celery(settings))
     app.state.readiness_probes = {
         "database": partial(check_database, engine),
         "redis": partial(check_redis, redis),

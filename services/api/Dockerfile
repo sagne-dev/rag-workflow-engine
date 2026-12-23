@@ -11,7 +11,9 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
 
-RUN useradd --system --no-create-home app
+# A new named volume copies the owner of the directory it is mounted on.
+RUN useradd --system --no-create-home app \
+    && install --directory --owner=app --mode=700 /data/uploads
 USER app
 
 EXPOSE 8000

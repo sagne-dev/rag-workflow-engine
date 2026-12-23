@@ -50,6 +50,7 @@ class Settings(_EnvSettings):
     auth_jwks_url: str
     local_storage_path: Path = Path(".data/uploads")
     max_upload_size_mb: int = Field(20, ge=1, le=100)
+    max_pdf_pages: int = Field(500, ge=1)
     max_documents_per_tenant: int = Field(1000, ge=1)
     uploads_per_minute_per_user: int = Field(20, ge=1)
     uploads_per_minute_per_tenant: int = Field(60, ge=1)

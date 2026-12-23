@@ -16,6 +16,7 @@ _ALLOWED_EXTRA = (
     "dependency",
     "error_type",
     "error_code",
+    "document_id",
 )
 
 
