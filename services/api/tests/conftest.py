@@ -1,5 +1,6 @@
 """Fixtures for tests that use a real, disposable PostgreSQL database."""
 
+import os
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -17,7 +18,9 @@ from tests.tokens import make_verifier
 
 API_ROOT = Path(__file__).resolve().parents[1]
 DATABASE_SQL = API_ROOT.parents[1] / "infra/postgres/init/02-database.sql"
-TEST_DATABASE = "rag_engine_test"
+# This database is dropped and recreated. The fixed prefix protects real ones; the
+# suffix lets separate pytest processes run at the same time.
+TEST_DATABASE = f"rag_engine_test{os.environ.get('TEST_DATABASE_SUFFIX', '')}"
 TABLES = ("users", "tenants", "memberships", "invitations", "audit_events")
 
 

@@ -2,15 +2,18 @@
 
 from collections.abc import Iterator
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.core.permissions import TenantActor
 from app.infrastructure.auth.token_verifier import AuthenticationError, TokenVerifier
 from app.infrastructure.database.session import Database
 from app.modules.identity.schemas import CurrentUser, VerifiedIdentity
 from app.modules.identity.service import resolve_user
+from app.modules.tenants import service as tenants
 
 _bearer = HTTPBearer(auto_error=False, description="OIDC access token")
 
@@ -55,3 +58,11 @@ def get_current_user(
 
 
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
+
+
+def get_tenant_actor(tenant_id: UUID, session: SessionDep, user: CurrentUserDep) -> TenantActor:
+    """`tenant_id` from the URL only selects a tenant; membership grants access."""
+    return tenants.authorize(session, tenant_id=tenant_id, user=user)
+
+
+TenantActorDep = Annotated[TenantActor, Depends(get_tenant_actor)]

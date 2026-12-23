@@ -1,0 +1,69 @@
+"""One organization's users must get nothing from another through the API."""
+
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.api_client import ApiUser, error_of
+
+pytestmark = pytest.mark.integration
+DENIED = (403, "TENANT_ACCESS_DENIED")
+
+
+@pytest.fixture
+def victim(client: TestClient) -> ApiUser:
+    return ApiUser(client, "victim")
+
+
+@pytest.fixture
+def attacker(client: TestClient) -> ApiUser:
+    attacker = ApiUser(client, "attacker")
+    attacker.create_tenant("attacker-org")
+    return attacker
+
+
+def _requests(tenant_id: str, user_id: str) -> list[tuple[str, str, dict[str, str] | None]]:
+    base = f"/tenants/{tenant_id}"
+    return [
+        ("GET", base, None),
+        ("PATCH", base, {"name": "stolen"}),
+        ("GET", f"{base}/members", None),
+        ("PATCH", f"{base}/members/{user_id}", {"role": "viewer"}),
+        ("DELETE", f"{base}/members/{user_id}", None),
+    ]
+
+
+def test_every_tenant_route_refuses_outsiders(victim: ApiUser, attacker: ApiUser) -> None:
+    tenant_id, victim_id = victim.create_tenant("victim-org"), victim.id
+    for method, path, body in _requests(tenant_id, victim_id):
+        assert error_of(attacker.request(method, path, body)) == DENIED, (method, path)
+    tenant = victim.get(f"/tenants/{tenant_id}").json()
+    assert (tenant["name"], tenant["role"]) == ("Victim-Org", "owner")
+
+
+def test_forbidden_and_missing_tenants_look_the_same(victim: ApiUser, attacker: ApiUser) -> None:
+    real = attacker.get(f"/tenants/{victim.create_tenant('victim-org')}").json()["error"]
+    missing = attacker.get(f"/tenants/{uuid4()}").json()["error"]
+    assert (real["code"], real["message"]) == (missing["code"], missing["message"])
+
+
+def test_listing_shows_only_own_tenants(victim: ApiUser, attacker: ApiUser) -> None:
+    victim.create_tenant("victim-org")
+    assert [item["slug"] for item in attacker.get("/tenants").json()["items"]] == ["attacker-org"]
+
+
+def test_own_tenant_cannot_be_used_to_reach_another_member(
+    victim: ApiUser, attacker: ApiUser
+) -> None:
+    victim.create_tenant("victim-org")
+    own_tenant = attacker.get("/tenants").json()["items"][0]["id"]
+    path = f"/tenants/{own_tenant}/members/{victim.id}"
+    assert error_of(attacker.patch(path, {"role": "viewer"})) == (404, "MEMBER_NOT_FOUND")
+    assert error_of(attacker.delete(path)) == (404, "MEMBER_NOT_FOUND")
+
+
+def test_every_tenant_route_requires_login(client: TestClient) -> None:
+    for method, path, body in _requests(str(uuid4()), str(uuid4())):
+        response = client.request(method, f"/api/v1{path}", json=body)
+        assert error_of(response) == (401, "NOT_AUTHENTICATED"), (method, path)
