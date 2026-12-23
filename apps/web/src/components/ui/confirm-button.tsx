@@ -39,7 +39,7 @@ export function ConfirmButton({
       <dialog
         ref={dialog}
         aria-labelledby={titleId}
-        className="m-auto w-full max-w-md rounded-lg border border-border bg-background p-6 text-left text-foreground backdrop:bg-black/50"
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-border bg-background p-6 text-left text-foreground backdrop:bg-black/50"
       >
         <div className="flex flex-col gap-4">
           <h2 id={titleId} className="text-lg font-semibold wrap-break-word">

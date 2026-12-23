@@ -10,7 +10,7 @@ export function ReprocessButton({ slug, id, name }: { slug: string; id: string; 
     <>
       <Button
         variant="quiet"
-        aria-label={`Process ${name} again`}
+        aria-label={`Process again: ${name}`}
         disabled={pending}
         onClick={() => run(() => reprocessDocument(slug, id))}
       >
