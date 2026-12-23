@@ -27,17 +27,26 @@ class Permission(StrEnum):
     DOCUMENTS_MANAGE = "documents:manage"
     # Searching passages and asking questions about them.
     CHAT_USE = "chat:use"
+    # Includes seeing and cancelling one's own requests.
+    WORKFLOWS_REQUEST = "workflows:request"
+    WORKFLOWS_VIEW_ALL = "workflows:view_all"
+    # Never one's own requests. Admins also need the action's settings to allow it.
+    WORKFLOWS_APPROVE = "workflows:approve"
+    WORKFLOWS_CONFIGURE = "workflows:configure"
+    # Deciding who approves. Otherwise admins could let themselves approve.
+    WORKFLOWS_SET_APPROVERS = "workflows:set_approvers"
 
 
 _PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
     Role.OWNER: frozenset(Permission),
-    Role.ADMIN: frozenset(Permission),
+    Role.ADMIN: frozenset(Permission) - {Permission.WORKFLOWS_SET_APPROVERS},
     Role.MEMBER: frozenset(
         {
             Permission.TENANT_VIEW,
             Permission.DOCUMENTS_VIEW,
             Permission.DOCUMENTS_UPLOAD,
             Permission.CHAT_USE,
+            Permission.WORKFLOWS_REQUEST,
         }
     ),
     Role.VIEWER: frozenset(

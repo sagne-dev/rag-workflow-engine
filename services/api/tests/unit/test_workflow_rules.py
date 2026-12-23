@@ -1,0 +1,100 @@
+"""The fixed parts of workflows: forms, tickets and status rules."""
+
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from pydantic import ValidationError
+
+from app.modules.integrations.models import Provider
+from app.modules.workflows.actions import ACTIONS, ActionKey
+from app.modules.workflows.models import WorkflowRun
+from app.modules.workflows.status import RunStatus, can_become, is_settled
+
+FORM = {"title": "Printer broken", "description": "It prints nothing.", "priority": "high"}
+ACTION = ACTIONS[ActionKey.REPORT_PROBLEM]
+
+
+def _run(status: RunStatus) -> WorkflowRun:
+    return WorkflowRun(id=uuid4(), provider=Provider.FAKE, status=status)
+
+
+def test_every_action_is_listed_under_its_own_key() -> None:
+    assert {key: action.key for key, action in ACTIONS.items()} == {key: key for key in ActionKey}
+
+
+def test_a_form_becomes_a_ticket() -> None:
+    _, ticket = ACTION.prepare(FORM)
+    assert ticket.title == "Printer broken"
+    assert ticket.body == "It prints nothing.\n\n---\nPriority: high"
+    assert ticket.labels == ("priority: high",)
+
+
+def test_text_is_tidied_but_kept() -> None:
+    form, _ = ACTION.prepare({**FORM, "title": "  Zażółć 🖨  ", "description": "a\r\n\tb\rc\n"})
+    assert (form.title, form.description) == ("Zażółć 🖨", "a\n\tb\nc")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"title": ""},
+        {"title": "  ab  "},
+        {"title": "x" * 121},
+        {"title": "two\nlines"},
+        {"title": "two\u2028lines"},
+        {"title": 5},
+        {"description": "   "},
+        {"description": "x" * 5001},
+        {"description": "null\x00byte"},
+        {"description": "escape\x1b[2J"},
+        {"description": "approved \u202elortnoc"},
+        {"description": "half \ud800"},
+        {"priority": "urgent"},
+        {"repository": "someone/else"},
+    ],
+)
+def test_unsuitable_forms_are_refused(change: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        ACTION.prepare({**FORM, **change})
+
+
+@pytest.mark.parametrize("missing", list(FORM))
+def test_every_field_is_required(missing: str) -> None:
+    with pytest.raises(ValidationError):
+        ACTION.prepare({key: value for key, value in FORM.items() if key != missing})
+
+
+def test_only_the_listed_steps_are_possible() -> None:
+    steps = {(old, new) for old in RunStatus for new in RunStatus if can_become(old, new)}
+    assert steps == {
+        (RunStatus.WAITING, RunStatus.QUEUED),
+        (RunStatus.WAITING, RunStatus.REJECTED),
+        (RunStatus.WAITING, RunStatus.CANCELLED),
+        (RunStatus.WAITING, RunStatus.EXPIRED),
+        (RunStatus.QUEUED, RunStatus.RUNNING),
+        (RunStatus.RUNNING, RunStatus.QUEUED),
+        (RunStatus.RUNNING, RunStatus.SUCCEEDED),
+        (RunStatus.RUNNING, RunStatus.FAILED),
+        (RunStatus.RUNNING, RunStatus.UNCLEAR),
+        (RunStatus.UNCLEAR, RunStatus.QUEUED),
+    }
+
+
+def test_a_request_refuses_impossible_steps() -> None:
+    run = _run(RunStatus.REJECTED)
+    with pytest.raises(ValueError, match="cannot go from rejected to queued"):
+        run.become(RunStatus.QUEUED)
+    assert run.status is RunStatus.REJECTED
+
+
+def test_settling_sets_the_time_and_reopening_clears_it() -> None:
+    run = _run(RunStatus.RUNNING)
+    run.become(RunStatus.UNCLEAR, "NO_ANSWER")
+    assert run.error_code == "NO_ANSWER"
+    assert run.finished_at is not None
+    assert run.finished_at <= datetime.now(UTC)
+    run.become(RunStatus.QUEUED)
+    reopened: tuple[object, object] = (run.error_code, run.finished_at)
+    assert reopened == (None, None)
+    assert not is_settled(RunStatus.QUEUED)

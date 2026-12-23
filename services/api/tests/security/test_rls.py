@@ -29,9 +29,12 @@ from app.modules.chat.models import Conversation, Message, MessageCitation, Mess
 from app.modules.documents.models import Document
 from app.modules.identity.models import User
 from app.modules.ingestion.models import DocumentChunk, IngestionJob, JobKind
+from app.modules.integrations.models import Integration, Provider
 from app.modules.llm.embeddings import EMBEDDING_DIMENSIONS
 from app.modules.tenants.models import Invitation, Membership, Tenant
 from app.modules.usage.models import UsageRecord
+from app.modules.workflows.models import WorkflowJob, WorkflowRun, WorkflowSettings
+from app.modules.workflows.status import RunStatus
 from tests.conftest import alembic_config
 
 pytestmark = pytest.mark.integration
@@ -49,6 +52,10 @@ ALL_MODELS: tuple[type[Base], ...] = (
     Conversation,
     Message,
     MessageCitation,
+    Integration,
+    WorkflowSettings,
+    WorkflowRun,
+    WorkflowJob,
 )
 PRIVATE_MODELS = (Conversation, Message, MessageCitation)
 NOTHING = [0] * len(ALL_MODELS)
@@ -64,6 +71,8 @@ class Org:
     document_id: UUID
     conversation_id: UUID
     message_id: UUID
+    integration_id: UUID
+    run_id: UUID
 
     def open(self, session: Session) -> None:
         set_tenant_context(session, self.tenant_id)
@@ -71,7 +80,7 @@ class Org:
 
 
 def _create_org(database: Database, name: str) -> Org:
-    org = Org(uuid4(), uuid4(), f"hash-{name}", uuid4(), uuid4(), uuid4())
+    org = Org(uuid4(), uuid4(), f"hash-{name}", *(uuid4() for _ in range(5)))
     with database.transaction() as session:
         set_identity_context(session, issuer="test", subject=name)
         org.open(session)
@@ -89,7 +98,58 @@ def _create_org(database: Database, name: str) -> Org:
         session.add(_message(org, org.conversation_id, org.message_id))
         session.flush()
         session.add(_citation(org, org.message_id, org.document_id))
+        session.add(_integration(org, org.integration_id))
+        session.flush()
+        session.add(_settings(org, org.integration_id))
+        session.add(_run(org, org.integration_id, org.run_id))
+        session.flush()
+        session.add(_run_job(org, org.run_id))
     return org
+
+
+def _integration(org: Org, integration_id: UUID, target: str = "practice") -> Integration:
+    return Integration(
+        id=integration_id,
+        tenant_id=org.tenant_id,
+        provider=Provider.FAKE,
+        target=target,
+        created_by=org.user_id,
+    )
+
+
+def _settings(org: Org, integration_id: UUID, action: str = "test") -> WorkflowSettings:
+    return WorkflowSettings(tenant_id=org.tenant_id, action=action, integration_id=integration_id)
+
+
+def _run(
+    org: Org,
+    integration_id: UUID,
+    run_id: UUID | None = None,
+    *,
+    status: RunStatus = RunStatus.WAITING,
+    approval_required: bool = True,
+    decided_by: UUID | None = None,
+) -> WorkflowRun:
+    return WorkflowRun(
+        id=run_id or uuid4(),
+        tenant_id=org.tenant_id,
+        action="test",
+        requested_by=org.user_id,
+        idempotency_key=uuid4(),
+        input={"title": "secret"},
+        ticket={"title": "secret"},
+        integration_id=integration_id,
+        provider=Provider.FAKE,
+        destination="practice",
+        approval_required=approval_required,
+        status=status,
+        decided_by=decided_by,
+        expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+
+
+def _run_job(org: Org, run_id: UUID) -> WorkflowJob:
+    return WorkflowJob(tenant_id=org.tenant_id, run_id=run_id)
 
 
 def _conversation(org: Org, conversation_id: UUID) -> Conversation:
@@ -300,8 +360,71 @@ def test_dispatcher_sees_all_jobs_and_nothing_else(
         assert set(session.scalars(select(IngestionJob.tenant_id))) == {
             org.tenant_id for org in orgs
         }
-        assert sum(_counts(session)) == len(orgs)
+        assert set(session.scalars(select(WorkflowJob.tenant_id))) == {
+            org.tenant_id for org in orgs
+        }
+        assert sum(_counts(session)) == 2 * len(orgs)
         assert session.scalars(delete(IngestionJob).returning(IngestionJob.tenant_id)).all() == []
+        assert session.scalars(delete(WorkflowJob).returning(WorkflowJob.tenant_id)).all() == []
+
+
+@pytest.mark.parametrize("make_row", [_settings, _run])
+def test_rows_cannot_use_another_tenants_connection(
+    database: Database, orgs: tuple[Org, Org], make_row: Callable[[Org, UUID], Base]
+) -> None:
+    alpha, beta = orgs
+    with database.transaction() as session:  # Otherwise uniqueness fails first.
+        set_tenant_context(session, beta.tenant_id)
+        session.execute(update(WorkflowSettings).values(integration_id=None))
+    with (
+        pytest.raises(IntegrityError, match="integration_id"),
+        database.transaction() as session,
+    ):
+        beta.open(session)
+        row = make_row(beta, alpha.integration_id)
+        if isinstance(row, WorkflowSettings):
+            row.action = "another"
+        session.add(row)
+
+
+def test_removing_a_connection_keeps_its_requests(
+    database: Database, orgs: tuple[Org, Org]
+) -> None:
+    alpha, _ = orgs
+    with database.transaction() as session:
+        alpha.open(session)
+        session.execute(delete(Integration))
+        assert session.scalars(select(WorkflowRun.integration_id)).all() == [None]
+        assert session.scalars(select(WorkflowRun.destination)).all() == ["practice"]
+        assert session.scalars(select(WorkflowSettings.integration_id)).all() == [None]
+
+
+@pytest.mark.parametrize("status", [RunStatus.QUEUED, RunStatus.REJECTED])
+def test_the_database_refuses_deciding_ones_own_request(
+    database: Database, orgs: tuple[Org, Org], status: RunStatus
+) -> None:
+    alpha, _ = orgs
+    with (
+        pytest.raises(IntegrityError, match="not_decided_by_requester"),
+        database.transaction() as session,
+    ):
+        alpha.open(session)
+        session.execute(update(WorkflowRun).values(status=status, decided_by=alpha.user_id))
+
+
+@pytest.mark.parametrize(
+    "status", [RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.SUCCEEDED, RunStatus.UNCLEAR]
+)
+def test_the_database_refuses_running_without_approval(
+    database: Database, orgs: tuple[Org, Org], status: RunStatus
+) -> None:
+    alpha, _ = orgs
+    with (
+        pytest.raises(IntegrityError, match="approved"),
+        database.transaction() as session,
+    ):
+        alpha.open(session)
+        session.execute(update(WorkflowRun).values(status=status))
 
 
 @pytest.mark.parametrize("make_row", [_chunk, _job])
@@ -377,6 +500,10 @@ def test_cannot_insert_into_another_tenant(
         _conversation(alpha, uuid4()),
         _message(alpha, alpha.conversation_id, uuid4(), position=1),
         _citation(alpha, alpha.message_id, alpha.document_id, position=1),
+        _integration(alpha, uuid4(), target="stray"),
+        _settings(alpha, alpha.integration_id, action="stray"),
+        _run(alpha, alpha.integration_id),
+        _run_job(alpha, alpha.run_id),
     ]
     for row in rows:
         with (
@@ -414,6 +541,14 @@ def test_cannot_create_a_user_for_another_login(database: Database) -> None:
         "UPDATE conversations SET user_id = gen_random_uuid()",
         "UPDATE messages SET parts = '[]'",
         "UPDATE message_citations SET quote = 'x'",
+        "UPDATE integrations SET target = 'x'",
+        "UPDATE workflow_runs SET ticket = '{}'",
+        "UPDATE workflow_runs SET input = '{}'",
+        "UPDATE workflow_runs SET destination = 'x'",
+        "UPDATE workflow_runs SET approval_required = false",
+        "UPDATE workflow_runs SET requested_by = gen_random_uuid()",
+        "DELETE FROM workflow_runs",
+        "UPDATE workflow_jobs SET run_id = gen_random_uuid()",
     ],
 )
 def test_forbidden_statements_lack_privilege(

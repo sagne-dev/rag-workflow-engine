@@ -35,6 +35,10 @@ TABLES = (
     "conversations",
     "messages",
     "message_citations",
+    "integrations",
+    "workflow_settings",
+    "workflow_runs",
+    "workflow_jobs",
 )
 
 

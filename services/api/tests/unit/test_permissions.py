@@ -14,9 +14,13 @@ def _actor(role: Role) -> TenantActor:
 def test_permission_matrix(role: Role, permission: Permission) -> None:
     everyone = {Permission.TENANT_VIEW, Permission.DOCUMENTS_VIEW, Permission.CHAT_USE}
     allowed = (
-        role in {Role.OWNER, Role.ADMIN}
+        role is Role.OWNER
+        or (role is Role.ADMIN and permission is not Permission.WORKFLOWS_SET_APPROVERS)
         or permission in everyone
-        or (role is Role.MEMBER and permission is Permission.DOCUMENTS_UPLOAD)
+        or (
+            role is Role.MEMBER
+            and permission in {Permission.DOCUMENTS_UPLOAD, Permission.WORKFLOWS_REQUEST}
+        )
     )
     if allowed:
         _actor(role).require(permission)
