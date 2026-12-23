@@ -123,6 +123,7 @@ def test_api_docs_are_hidden_in_production(make_settings: SettingsFactory) -> No
         app_env="production",
         web_origin="https://app.example.com",
         embedding_provider="openai",
+        chat_provider="openai",
         openai_api_key="test",
     )
     app = create_app(settings)

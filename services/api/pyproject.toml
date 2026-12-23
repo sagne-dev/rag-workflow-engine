@@ -5,6 +5,7 @@ description = "Multi-tenant RAG and workflow engine API"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.13",
+    "anthropic>=2.25.0",
     "celery[redis]>=5.4",
     "fastapi>=0.115",
     "openai>=1.50",

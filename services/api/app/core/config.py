@@ -50,7 +50,12 @@ class Settings(_EnvSettings):
     auth_jwks_url: str
     # `fake` needs no key and understands no meaning: development and tests only.
     embedding_provider: Literal["fake", "openai"] = "fake"
+    chat_provider: Literal["fake", "openai", "anthropic"] = "fake"
+    # Unset means the provider's default; Anthropic has none, so it must be chosen.
+    chat_model: str | None = None
+    chat_effort: Literal["low", "medium", "high"] = "medium"
     openai_api_key: SecretStr | None = None
+    anthropic_api_key: SecretStr | None = None
     local_storage_path: Path = Path(".data/uploads")
     max_upload_size_mb: int = Field(20, ge=1, le=100)
     max_pdf_pages: int = Field(500, ge=1)
@@ -85,15 +90,19 @@ class Settings(_EnvSettings):
         TypeAdapter(HttpUrl).validate_python(value)
         return value  # Unchanged: the issuer must match the token claim exactly.
 
-    @field_validator("openai_api_key", mode="before")
+    @field_validator("openai_api_key", "anthropic_api_key", "chat_model", mode="before")
     @classmethod
-    def _empty_key_is_none(cls, value: object) -> object:
+    def _empty_is_none(cls, value: object) -> object:
         return value or None
 
     @model_validator(mode="after")
     def _require_provider_key(self) -> Self:
         if self.embedding_provider == "openai" and self.openai_api_key is None:
             raise ValueError("EMBEDDING_PROVIDER=openai needs OPENAI_API_KEY")
+        if self.chat_provider == "openai" and self.openai_api_key is None:
+            raise ValueError("CHAT_PROVIDER=openai needs OPENAI_API_KEY")
+        if self.chat_provider == "anthropic" and not (self.anthropic_api_key and self.chat_model):
+            raise ValueError("CHAT_PROVIDER=anthropic needs ANTHROPIC_API_KEY and CHAT_MODEL")
         return self
 
     @model_validator(mode="after")
@@ -112,6 +121,8 @@ class Settings(_EnvSettings):
             problems.append("REDIS_URL still contains the placeholder password")
         if self.embedding_provider == "fake":
             problems.append("EMBEDDING_PROVIDER must not be fake")
+        if self.chat_provider == "fake":
+            problems.append("CHAT_PROVIDER must not be fake")
         if self.log_level == "DEBUG":
             problems.append("LOG_LEVEL must not be DEBUG")
         if problems:

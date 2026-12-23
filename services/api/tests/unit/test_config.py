@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import Environment
-from app.infrastructure.providers.factory import build_embeddings
+from app.infrastructure.providers.factory import build_chat, build_embeddings
 from tests.unit.conftest import SettingsFactory
 
 
@@ -35,6 +35,22 @@ def test_openai_needs_a_key(make_settings: SettingsFactory) -> None:
     assert build_embeddings(make_settings()).name == "fake"
 
 
+def test_chat_provider_and_model(make_settings: SettingsFactory) -> None:
+    assert build_chat(make_settings()).name == "fake"
+    with pytest.raises(ValidationError, match="OPENAI_API_KEY"):
+        make_settings(chat_provider="openai")
+    openai = make_settings(chat_provider="openai", openai_api_key="s3cret", chat_model="")
+    assert (build_chat(openai).name, build_chat(openai).model) == ("openai", "gpt-6.1-terra")
+    for incomplete in ({"anthropic_api_key": "s3cret"}, {"chat_model": "some-model"}):
+        with pytest.raises(ValidationError, match="ANTHROPIC_API_KEY and CHAT_MODEL"):
+            make_settings(chat_provider="anthropic", **incomplete)
+    anthropic = make_settings(
+        chat_provider="anthropic", anthropic_api_key="s3cret", chat_model="some-model"
+    )
+    assert "s3cret" not in repr(anthropic)
+    assert (build_chat(anthropic).name, build_chat(anthropic).model) == ("anthropic", "some-model")
+
+
 @pytest.mark.parametrize(
     ("override", "problem"),
     [
@@ -43,6 +59,7 @@ def test_openai_needs_a_key(make_settings: SettingsFactory) -> None:
         ({"redis_url": "redis://:change_me@h:6379/0"}, "REDIS_URL"),
         ({"log_level": "DEBUG"}, "LOG_LEVEL"),
         ({"embedding_provider": "fake"}, "EMBEDDING_PROVIDER"),
+        ({"chat_provider": "fake"}, "CHAT_PROVIDER"),
         ({"auth_issuer_url": "http://login.test"}, "AUTH_ISSUER_URL"),
         ({"auth_jwks_url": "http://login.test/keys"}, "AUTH_JWKS_URL"),
     ],
@@ -54,6 +71,7 @@ def test_unsafe_production_is_rejected(
         "app_env": "production",
         "web_origin": "https://app.example.com",
         "embedding_provider": "openai",
+        "chat_provider": "openai",
         "openai_api_key": "s3cret",
     }
     make_settings(**safe)
