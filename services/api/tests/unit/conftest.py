@@ -17,6 +17,9 @@ def make_settings(monkeypatch: pytest.MonkeyPatch) -> SettingsFactory:
         values: dict[str, object] = {
             "database_url": "postgresql+psycopg://app_user:s3cret@db.invalid:5432/app",
             "redis_url": "redis://redis.invalid:6379/0",
+            "auth_issuer_url": "https://login.test/realm",
+            "auth_audience": "rag-api",
+            "auth_jwks_url": "https://login.test/realm/keys",
             **overrides,
         }
         return Settings(_env_file=None, **values)  # type: ignore[arg-type]

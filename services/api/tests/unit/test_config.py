@@ -31,6 +31,8 @@ def test_wildcard_origin_is_rejected(make_settings: SettingsFactory) -> None:
         ({"database_url": "postgresql+psycopg://u:change_me@h/db"}, "DATABASE_URL"),
         ({"redis_url": "redis://:change_me@h:6379/0"}, "REDIS_URL"),
         ({"log_level": "DEBUG"}, "LOG_LEVEL"),
+        ({"auth_issuer_url": "http://login.test"}, "AUTH_ISSUER_URL"),
+        ({"auth_jwks_url": "http://login.test/keys"}, "AUTH_JWKS_URL"),
     ],
 )
 def test_unsafe_production_is_rejected(

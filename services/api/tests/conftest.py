@@ -6,11 +6,14 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import URL, Engine, create_engine, make_url, text
 
 from app.core.config import MigrationSettings, Settings, _EnvSettings, get_settings
 from app.infrastructure.database.engine import build_engine
 from app.infrastructure.database.session import Database
+from app.main import create_app
+from tests.tokens import make_verifier
 
 API_ROOT = Path(__file__).resolve().parents[1]
 DATABASE_SQL = API_ROOT.parents[1] / "infra/postgres/init/02-database.sql"
@@ -89,3 +92,12 @@ def engine(_runtime_engine: Engine, owner_url: URL) -> Iterator[Engine]:
 @pytest.fixture
 def database(engine: Engine) -> Database:
     return Database(engine)
+
+
+@pytest.fixture
+def client(test_settings: Settings, engine: Engine) -> Iterator[TestClient]:
+    """The full API on the test database, accepting tokens from `tests.tokens`."""
+    app = create_app(test_settings)
+    app.state.token_verifier = make_verifier()
+    with TestClient(app) as test_client:
+        yield test_client

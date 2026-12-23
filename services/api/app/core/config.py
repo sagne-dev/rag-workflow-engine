@@ -5,7 +5,16 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import PostgresDsn, RedisDsn, SecretStr, TypeAdapter, field_validator, model_validator
+from pydantic import (
+    Field,
+    HttpUrl,
+    PostgresDsn,
+    RedisDsn,
+    SecretStr,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Repository root when running from a checkout. In the container the file is
@@ -36,6 +45,9 @@ class Settings(_EnvSettings):
     web_origin: str = "http://localhost:3000"
     database_url: SecretStr
     redis_url: SecretStr
+    auth_issuer_url: str
+    auth_audience: str = Field(min_length=1)
+    auth_jwks_url: str
 
     @field_validator("database_url")
     @classmethod
@@ -56,6 +68,12 @@ class Settings(_EnvSettings):
             raise ValueError("WEB_ORIGIN must be one explicit http(s) origin")
         return value.rstrip("/")
 
+    @field_validator("auth_issuer_url", "auth_jwks_url")
+    @classmethod
+    def _check_auth_url(cls, value: str) -> str:
+        TypeAdapter(HttpUrl).validate_python(value)
+        return value  # Unchanged: the issuer must match the token claim exactly.
+
     @model_validator(mode="after")
     def _reject_unsafe_production(self) -> Self:
         if self.app_env is not Environment.PRODUCTION:
@@ -63,6 +81,9 @@ class Settings(_EnvSettings):
         problems = []
         if not self.web_origin.startswith("https://"):
             problems.append("WEB_ORIGIN must use https")
+        for name in ("auth_issuer_url", "auth_jwks_url"):
+            if not getattr(self, name).startswith("https://"):
+                problems.append(f"{name.upper()} must use https")
         if _PLACEHOLDER in self.database_url.get_secret_value():
             problems.append("DATABASE_URL still contains the placeholder password")
         if _PLACEHOLDER in self.redis_url.get_secret_value():

@@ -8,7 +8,15 @@ from datetime import UTC, datetime
 from app.core.request_context import request_id_var
 
 # Only these `extra=` keys are emitted, so a stray extra cannot leak data.
-_ALLOWED_EXTRA = ("method", "path", "status", "duration_ms", "dependency", "error_type")
+_ALLOWED_EXTRA = (
+    "method",
+    "path",
+    "status",
+    "duration_ms",
+    "dependency",
+    "error_type",
+    "error_code",
+)
 
 
 class JsonFormatter(logging.Formatter):

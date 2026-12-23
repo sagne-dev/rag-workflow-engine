@@ -1,0 +1,57 @@
+"""Turns a request into an authenticated user with a scoped database session."""
+
+from collections.abc import Iterator
+from typing import Annotated
+
+from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
+
+from app.infrastructure.auth.token_verifier import AuthenticationError, TokenVerifier
+from app.infrastructure.database.session import Database
+from app.modules.identity.schemas import CurrentUser, VerifiedIdentity
+from app.modules.identity.service import resolve_user
+
+_bearer = HTTPBearer(auto_error=False, description="OIDC access token")
+
+
+def get_database(request: Request) -> Database:
+    database: Database = request.app.state.database
+    return database
+
+
+def get_token_verifier(request: Request) -> TokenVerifier:
+    verifier: TokenVerifier = request.app.state.token_verifier
+    return verifier
+
+
+def get_identity(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    verifier: Annotated[TokenVerifier, Depends(get_token_verifier)],
+) -> VerifiedIdentity:
+    if credentials is None:
+        raise AuthenticationError
+    return verifier.verify(credentials.credentials)
+
+
+def get_session(
+    # Depending on the identity means no connection is used for a bad token.
+    _: Annotated[VerifiedIdentity, Depends(get_identity)],
+    database: Annotated[Database, Depends(get_database)],
+) -> Iterator[Session]:
+    with database.transaction() as session:
+        yield session
+
+
+# "function" scope commits before the response is sent. The default would report
+# success first and could then fail to commit.
+SessionDep = Annotated[Session, Depends(get_session, scope="function")]
+
+
+def get_current_user(
+    session: SessionDep, identity: Annotated[VerifiedIdentity, Depends(get_identity)]
+) -> CurrentUser:
+    return resolve_user(session, identity)
+
+
+CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]

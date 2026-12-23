@@ -1,6 +1,7 @@
 """Application errors and the single error response format."""
 
 import logging
+from collections.abc import Mapping
 from http import HTTPStatus
 
 from fastapi import FastAPI, Request
@@ -16,6 +17,7 @@ class AppError(Exception):
 
     status_code: int = HTTPStatus.BAD_REQUEST
     code: str = "BAD_REQUEST"
+    headers: Mapping[str, str] | None = None
 
     def __init__(self, message: str) -> None:
         super().__init__(message)
@@ -29,7 +31,7 @@ def _respond(
     message: str,
     *,
     details: list[dict[str, str]] | None = None,
-    headers: dict[str, str] | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     request_id = getattr(request.state, "request_id", None)
     error: dict[str, object] = {"code": code, "message": message, "request_id": request_id}
@@ -40,7 +42,9 @@ def _respond(
 
 async def _handle_app_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)  # noqa: S101  # guaranteed by registration
-    return _respond(request, exc.status_code, exc.code, exc.message)
+    if exc.status_code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
+        logger.warning("Request refused", extra={"error_code": exc.code})
+    return _respond(request, exc.status_code, exc.code, exc.message, headers=exc.headers)
 
 
 async def _handle_http_exception(request: Request, exc: Exception) -> JSONResponse:
