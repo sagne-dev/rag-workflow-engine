@@ -5,7 +5,7 @@ Use PostgreSQL, pgvector, SQLAlchemy 2.x, and Alembic. PostgreSQL is the source 
 ## Tables
 
 ### users
-`id UUID PK`, `auth_subject UNIQUE`, `email UNIQUE`, `display_name`, `created_at`, `updated_at`.
+`id UUID PK`, `issuer`, `subject`, `email`, `display_name`, `created_at`, `updated_at`; unique `(issuer, subject)`. Email is not unique and never identifies a user.
 
 ### tenants
 `id UUID PK`, `name`, `slug UNIQUE`, `status`, `created_at`, `updated_at`.
@@ -14,7 +14,7 @@ Use PostgreSQL, pgvector, SQLAlchemy 2.x, and Alembic. PostgreSQL is the source 
 `id UUID PK`, `tenant_id FK`, `user_id FK`, `role`, `status`, `created_at`; unique `(tenant_id, user_id)`. Initial roles: owner, admin, member, viewer.
 
 ### invitations
-`id UUID PK`, `tenant_id FK`, `email`, `role`, `token_hash`, `expires_at`, `accepted_at`, `created_by`, `created_at`. Store token hashes, not raw invitation tokens.
+`id UUID PK`, `tenant_id FK`, `email`, `role`, `token_hash`, `expires_at`, `accepted_at`, `revoked_at`, `created_by`, `created_at`. Store token hashes, not raw invitation tokens. At most one open invitation per tenant and email.
 
 ### documents
 `id UUID PK`, `tenant_id FK`, `uploaded_by FK`, `filename`, `mime_type`, `size_bytes`, `storage_key`, `content_sha256`, `status`, `error_code`, `metadata JSONB`, `created_at`, `updated_at`, `indexed_at`. Status: queued, processing, indexed, failed, archived.
@@ -44,7 +44,7 @@ Use PostgreSQL, pgvector, SQLAlchemy 2.x, and Alembic. PostgreSQL is the source 
 `id UUID PK`, `tenant_id FK`, `user_id`, `operation`, `provider`, `model`, `input_tokens`, `output_tokens`, `estimated_cost`, `latency_ms`, `created_at`. Label cost as estimated.
 
 ### audit_events
-`id UUID PK`, `tenant_id FK`, `actor_user_id`, `action`, `resource_type`, `resource_id`, `outcome`, `request_id`, `metadata JSONB`, `created_at`. Never store raw secrets.
+`id UUID PK`, `tenant_id FK`, `actor_user_id`, `action`, `resource_type`, `resource_id`, `outcome`, `request_id`, `metadata JSONB`, `created_at`. Never store raw secrets or email addresses. The runtime role can only read and insert.
 
 ## Relationships
 ```mermaid
@@ -61,14 +61,24 @@ erDiagram
  WORKFLOW_DEFINITIONS ||--o{ WORKFLOW_RUNS : executes
 ```
 
+## RLS context
+Only `app/infrastructure/database/session.py` sets these transaction-local settings:
+
+| Setting | Set after | Gives access to |
+|---|---|---|
+| `app.auth_issuer`, `app.auth_subject` | token verification | the caller's user row |
+| `app.user_id` | user resolution | reading the caller's memberships and organizations |
+| `app.tenant_id` | membership check, or a valid invitation | that tenant's data |
+| `app.invitation_hash` | receiving an invitation token | reading that one invitation |
+
 ## RLS pattern
 Enable and force RLS on tenant-owned tables. Example policy (adapt to actual runtime role and transaction setup):
 ```sql
 ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE documents FORCE ROW LEVEL SECURITY;
 CREATE POLICY documents_tenant_policy ON documents
-USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)
-WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 ```
 `NULLIF` matters: after a transaction-local setting ends, a pooled connection can return an empty string, and casting that to `uuid` raises an error instead of matching no rows.
 

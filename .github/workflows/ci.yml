@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: cp .env.example .env
-      - run: docker compose up --build --detach --wait postgres redis api worker
+      - run: docker compose up --build --detach --wait postgres redis keycloak api worker
       - run: uv sync --locked
         working-directory: services/api
       - run: uv run pytest -m integration

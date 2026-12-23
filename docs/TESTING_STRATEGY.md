@@ -1,5 +1,8 @@
 # Testing Strategy
 
+## Running database tests
+Tests marked `integration` need the containers and use a disposable `rag_engine_test` database, never the development one. Set `TEST_DATABASE_SUFFIX` to give each pytest process its own when running several at once.
+
 ## Unit tests
 Chunking, normalization, content hashing, RRF ranking, authorization decisions, workflow transitions, usage calculations, and citation validation.
 

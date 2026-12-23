@@ -9,6 +9,8 @@ Treat browser input, uploaded files, extracted text, retrieved chunks, model out
 - Apply least-privilege roles.
 - Re-check access for documents, conversations, citations, workflow runs, and exports.
 - Prevent privilege escalation and accidental removal of the last owner.
+- Access tokens stay valid until they expire, but membership and role are read on every request, so removal from an organization takes effect immediately.
+- Removing a member does not revoke invitations they created; review open invitations as well.
 
 ## Tenant isolation
 - Verify membership in the API.

@@ -7,7 +7,7 @@ Inspect files, Git status, stack, conventions, existing work, risks, and propose
 Create/verify Next.js and FastAPI structure, config validation, `.env.example`, Docker Compose, PostgreSQL/pgvector, Redis, Alembic, health checks, and CI. Verify local startup.
 
 ## Phase 2 — Identity and tenancy
-Implement users, tenants, memberships, roles, tenant resolution, authorization, RLS, audit events, and cross-tenant negative tests. Do not proceed until isolation tests pass.
+Implement users, tenants, memberships, roles, tenant resolution, authorization, RLS, audit events, and cross-tenant negative tests. Do not proceed until isolation tests pass. Browser sign-in is part of Phase 5.
 
 ## Phase 3 — Document ingestion
 Implement private storage, upload validation, document lifecycle, PDF/text extraction, normalization, chunking, content hashing, Celery jobs, embeddings, pgvector storage, embedding usage capture, and upload rate limits. Test idempotency and retries.
@@ -16,7 +16,7 @@ Implement private storage, upload validation, document lifecycle, PDF/text extra
 Implement full-text search, vector search, RRF, permission filters, LLM adapters, grounded answer generation, citation validation, insufficient-evidence behavior, chat usage capture, and chat rate limits. Add evaluation tests.
 
 ## Phase 5 — Frontend
-Implement workspace, documents, upload progress, chat, citations, conversation history, members/settings, responsive and accessible states. Connect to real APIs.
+Implement sign-in, workspace, documents, upload progress, chat, citations, conversation history, members/settings, responsive and accessible states. Connect to real APIs.
 
 ## Phase 6 — Workflow engine
 Implement workflow registry, schemas, permissions, approval state machine, idempotency, audit events, mock adapter, then one real integration.
