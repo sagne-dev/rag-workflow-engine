@@ -73,7 +73,8 @@ class IngestionPipeline:
             self._fail(claim, exc.code)
         except Exception as exc:
             # The type only: a message could quote the document.
-            logger.warning("Job will be retried", extra={**log, "error_type": type(exc).__name__})
+            cause = type(exc.__cause__ or exc).__name__
+            logger.warning("Job will be retried", extra={**log, "error_type": cause})
             self._retry(claim)
 
     def _start(self, tenant_id: UUID, document_id: UUID) -> tuple[Claim, Document] | None:

@@ -2,12 +2,13 @@
 
 import logging
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from sqlalchemy import func, select, update
 
 from app.core.config import Settings
@@ -24,7 +25,7 @@ from app.modules.llm.embeddings import (
     EmbeddingUnavailableError,
 )
 from app.modules.usage.models import UsageRecord
-from tests.api_client import ApiUser
+from tests.api_client import ApiUser, error_of
 from tests.pdf import make_pdf
 
 pytestmark = pytest.mark.integration
@@ -63,6 +64,9 @@ class Worker:
     def delete(self, document_id: str) -> None:
         response = self.owner.documents("DELETE", self.tenant_id, f"/{document_id}")
         assert response.status_code == 204, response.text
+
+    def reprocess(self, document_id: str) -> Response:
+        return self.owner.documents("POST", self.tenant_id, f"/{document_id}/reprocess")
 
     def state(self, document_id: str) -> tuple[str, str | None]:
         body = self.owner.documents("GET", self.tenant_id, f"/{document_id}").json()
@@ -227,6 +231,64 @@ def test_delete_is_never_given_up(worker: Worker, monkeypatch: pytest.MonkeyPatc
     assert len(worker.rows(Document)) == 1
     worker.run(document_id)
     assert worker.rows(Document) == []
+
+
+def test_reprocessing_reuses_embeddings_and_replaces_chunks(worker: Worker) -> None:
+    document_id = worker.upload()
+    assert error_of(worker.reprocess(document_id)) == (409, "DOCUMENT_BUSY")
+    worker.run(document_id)
+    [before] = worker.rows(DocumentChunk)
+    response = worker.reprocess(document_id)
+    assert (response.status_code, response.json()["status"]) == (202, "queued")
+    worker.run(document_id)
+    [after] = worker.rows(DocumentChunk)
+    assert after.id != before.id
+    assert list(after.embedding) == list(before.embedding)
+    assert worker.embedder.texts == ["hello world"]  # Paid for once.
+    assert len(worker.rows(UsageRecord)) == 1
+
+
+def test_reprocessing_counts_against_the_rate_limit(worker: Worker) -> None:
+    document_id = worker.upload()
+    worker.run(document_id)
+    state = worker.owner.client.app.state  # type: ignore[attr-defined]
+    uploader = state.document_uploader
+    limits = replace(uploader.limits, per_minute_per_user=0)
+    state.document_uploader = replace(uploader, limits=limits)
+    assert error_of(worker.reprocess(document_id)) == (429, "RATE_LIMITED")
+    assert worker.state(document_id) == ("indexed", None)
+    assert worker.rows(IngestionJob) == []
+
+
+def test_reprocessing_with_another_model_embeds_again(worker: Worker) -> None:
+    document_id = worker.upload()
+    worker.run(document_id)
+    worker.embedder.model = "newer"
+    worker.reprocess(document_id)
+    worker.run(document_id)
+    assert worker.embedder.texts == ["hello world"] * 2
+    assert [chunk.embedding_model for chunk in worker.rows(DocumentChunk)] == ["fake/newer"]
+
+
+def test_reprocessing_recovers_a_failed_document(worker: Worker) -> None:
+    worker.embedder.before = _raise(EmbeddingRejectedError())
+    document_id = worker.upload()
+    worker.run(document_id)
+    worker.embedder.before = None
+    assert worker.reprocess(document_id).json()["error_code"] is None
+    worker.run(document_id)
+    assert worker.state(document_id) == ("indexed", None)
+
+
+def test_failed_reprocessing_keeps_the_old_chunks(worker: Worker) -> None:
+    document_id = worker.upload()
+    worker.run(document_id)
+    worker.embedder.model = "newer"
+    worker.embedder.before = _raise(EmbeddingRejectedError())
+    worker.reprocess(document_id)
+    worker.run(document_id)
+    assert worker.state(document_id)[0] == "failed"
+    assert len(worker.rows(DocumentChunk)) == 1
 
 
 def test_dispatcher_lists_due_jobs_of_every_tenant(worker: Worker) -> None:

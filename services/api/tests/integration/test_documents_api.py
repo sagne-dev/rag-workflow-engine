@@ -95,6 +95,9 @@ def test_role_matrix(
         path = f"/{upload.json()['id']}"
         assert user.documents("DELETE", tenant_id, path).status_code == 204
     manages = role in {Role.OWNER, Role.ADMIN}
+    # Managers pass the permission check, then learn that it is already queued.
+    reprocess = user.documents("POST", tenant_id, f"/{others}/reprocess")
+    assert error_of(reprocess) == ((409, "DOCUMENT_BUSY") if manages else DENIED)
     deleted = user.documents("DELETE", tenant_id, f"/{others}")
     assert deleted.status_code == (204 if manages else 403)
 

@@ -48,6 +48,9 @@ class Settings(_EnvSettings):
     auth_issuer_url: str
     auth_audience: str = Field(min_length=1)
     auth_jwks_url: str
+    # `fake` needs no key and understands no meaning: development and tests only.
+    embedding_provider: Literal["fake", "openai"] = "fake"
+    openai_api_key: SecretStr | None = None
     local_storage_path: Path = Path(".data/uploads")
     max_upload_size_mb: int = Field(20, ge=1, le=100)
     max_pdf_pages: int = Field(500, ge=1)
@@ -80,6 +83,17 @@ class Settings(_EnvSettings):
         TypeAdapter(HttpUrl).validate_python(value)
         return value  # Unchanged: the issuer must match the token claim exactly.
 
+    @field_validator("openai_api_key", mode="before")
+    @classmethod
+    def _empty_key_is_none(cls, value: object) -> object:
+        return value or None
+
+    @model_validator(mode="after")
+    def _require_provider_key(self) -> Self:
+        if self.embedding_provider == "openai" and self.openai_api_key is None:
+            raise ValueError("EMBEDDING_PROVIDER=openai needs OPENAI_API_KEY")
+        return self
+
     @model_validator(mode="after")
     def _reject_unsafe_production(self) -> Self:
         if self.app_env is not Environment.PRODUCTION:
@@ -94,6 +108,8 @@ class Settings(_EnvSettings):
             problems.append("DATABASE_URL still contains the placeholder password")
         if _PLACEHOLDER in self.redis_url.get_secret_value():
             problems.append("REDIS_URL still contains the placeholder password")
+        if self.embedding_provider == "fake":
+            problems.append("EMBEDDING_PROVIDER must not be fake")
         if self.log_level == "DEBUG":
             problems.append("LOG_LEVEL must not be DEBUG")
         if problems:

@@ -16,6 +16,8 @@ x-runtime-env: &runtime-env
   AUTH_AUDIENCE: rag-api
   AUTH_JWKS_URL: http://keycloak:8080/realms/rag-local/protocol/openid-connect/certs
   LOCAL_STORAGE_PATH: /data/uploads
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fake}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
   MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-20}
 
 services:

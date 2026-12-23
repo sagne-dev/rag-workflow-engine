@@ -40,6 +40,9 @@ def get_uploader(request: Request) -> DocumentUploader:
     return uploader
 
 
+UploaderDep = Annotated[DocumentUploader, Depends(get_uploader)]
+
+
 def get_publisher(request: Request) -> JobPublisher:
     publisher: JobPublisher = request.app.state.job_publisher
     return publisher
@@ -54,7 +57,7 @@ PublisherDep = Annotated[JobPublisher, Depends(get_publisher)]
 async def upload_document(
     request: Request,
     access: TenantAccessDep,
-    uploader: Annotated[DocumentUploader, Depends(get_uploader)],
+    uploader: UploaderDep,
     publisher: PublisherDep,
     background: BackgroundTasks,
 ) -> DocumentResponse:
@@ -98,3 +101,19 @@ def delete_document(
     """Delete permanently. The file and its chunks are erased shortly afterwards."""
     service.delete_document(session, actor, document_id)
     background.add_task(publisher.publish, actor.tenant_id, document_id)
+
+
+@router.post("/{document_id}/reprocess", status_code=HTTPStatus.ACCEPTED)
+def reprocess_document(
+    document_id: UUID,
+    session: SessionDep,
+    actor: SelectedTenantActorDep,
+    uploader: UploaderDep,
+    publisher: PublisherDep,
+    background: BackgroundTasks,
+) -> DocumentResponse:
+    """Index a finished or failed document again, for example after an outage."""
+    document = service.reprocess_document(session, actor, document_id)
+    uploader.count_request(actor)  # Refusing here also undoes the change above.
+    background.add_task(publisher.publish, actor.tenant_id, document_id)
+    return document

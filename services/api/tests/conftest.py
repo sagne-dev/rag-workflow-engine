@@ -89,6 +89,7 @@ def test_settings(owner_url: URL, tmp_path_factory: pytest.TempPathFactory) -> S
             "database_url": _render(runtime),
             "local_storage_path": tmp_path_factory.mktemp("uploads"),
             "max_upload_size_mb": 1,
+            "embedding_provider": "fake",
         }
     )
 

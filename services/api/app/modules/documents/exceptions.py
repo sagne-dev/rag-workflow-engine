@@ -21,6 +21,14 @@ class DocumentExistsError(AppError):
         super().__init__("Your organization already has this file.")
 
 
+class DocumentBusyError(AppError):
+    status_code = HTTPStatus.CONFLICT
+    code = "DOCUMENT_BUSY"
+
+    def __init__(self) -> None:
+        super().__init__("This document is already being processed.")
+
+
 class DocumentLimitError(AppError):
     status_code = HTTPStatus.CONFLICT
     code = "DOCUMENT_LIMIT_REACHED"

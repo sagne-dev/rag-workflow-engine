@@ -119,7 +119,13 @@ def test_cors_allows_only_the_web_origin(client: TestClient, origin: str, allowe
 
 
 def test_api_docs_are_hidden_in_production(make_settings: SettingsFactory) -> None:
-    app = create_app(make_settings(app_env="production", web_origin="https://app.example.com"))
+    settings = make_settings(
+        app_env="production",
+        web_origin="https://app.example.com",
+        embedding_provider="openai",
+        openai_api_key="test",
+    )
+    app = create_app(settings)
     client = TestClient(app)
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404

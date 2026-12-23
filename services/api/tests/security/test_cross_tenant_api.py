@@ -78,10 +78,11 @@ def test_documents_are_invisible_to_other_tenants(victim: ApiUser, attacker: Api
     path = f"/{victim.upload(victim_tenant).json()['id']}"
 
     assert error_of(attacker.upload(victim_tenant)) == DENIED
-    for method, target in [("GET", ""), ("GET", path), ("DELETE", path)]:
+    repeat = f"{path}/reprocess"
+    for method, target in [("GET", ""), ("GET", path), ("DELETE", path), ("POST", repeat)]:
         assert error_of(attacker.documents(method, victim_tenant, target)) == DENIED
-    for method in ("GET", "DELETE"):
-        response = attacker.documents(method, own_tenant, path)
+    for method, target in [("GET", path), ("DELETE", path), ("POST", repeat)]:
+        response = attacker.documents(method, own_tenant, target)
         assert error_of(response) == (404, "DOCUMENT_NOT_FOUND")
     assert attacker.documents("GET", own_tenant).json()["total"] == 0
     assert victim.documents("GET", victim_tenant, path).status_code == 200

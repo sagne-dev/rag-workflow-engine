@@ -41,6 +41,10 @@ class DocumentUploader:
         """Call before reading the request body."""
         with access.transaction() as (_, actor):
             actor.require(Permission.DOCUMENTS_UPLOAD)
+        self.count_request(actor)
+
+    def count_request(self, actor: TenantActor) -> None:
+        """Count work that costs money, whether a new file or a repeat."""
         self.limiter.check(f"upload:user:{actor.user_id}", limit=self.limits.per_minute_per_user)
         self.limiter.check(
             f"upload:tenant:{actor.tenant_id}", limit=self.limits.per_minute_per_tenant

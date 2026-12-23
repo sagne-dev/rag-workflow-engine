@@ -9,7 +9,7 @@ from app.core.permissions import Permission, PermissionDeniedError, TenantActor
 from app.modules.audit import service as audit
 from app.modules.audit.service import AuditAction
 from app.modules.documents import repository
-from app.modules.documents.exceptions import DocumentNotFoundError
+from app.modules.documents.exceptions import DocumentBusyError, DocumentNotFoundError
 from app.modules.documents.models import Document, DocumentStatus
 from app.modules.documents.schemas import DocumentResponse
 from app.modules.ingestion import jobs
@@ -39,6 +39,20 @@ def delete_document(session: Session, actor: TenantActor, document_id: UUID) -> 
     document.status = DocumentStatus.DELETING
     jobs.enqueue(session, document, JobKind.DELETE)
     audit.record(session, actor, AuditAction.DOCUMENT_DELETED, document.id)
+
+
+def reprocess_document(session: Session, actor: TenantActor, document_id: UUID) -> DocumentResponse:
+    """Index the stored file again. Its present chunks remain until that succeeds."""
+    actor.require(Permission.DOCUMENTS_MANAGE)
+    document = _get(session, actor, document_id, lock=True)
+    if document.status not in (DocumentStatus.INDEXED, DocumentStatus.FAILED):
+        raise DocumentBusyError
+    document.status = DocumentStatus.QUEUED
+    document.error_code = None
+    jobs.enqueue(session, document, JobKind.INDEX)
+    audit.record(session, actor, AuditAction.DOCUMENT_REPROCESS_REQUESTED, document.id)
+    session.flush()
+    return DocumentResponse.model_validate(document)
 
 
 def _get(
