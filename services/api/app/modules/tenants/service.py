@@ -7,7 +7,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.pagination import Page, PageParams
-from app.core.permissions import Permission, Role, TenantActor
+from app.core.permissions import (
+    Permission,
+    Role,
+    TenantActor,
+    manageable_roles,
+    permissions_of,
+)
 from app.infrastructure.database.errors import violated_constraint
 from app.infrastructure.database.session import set_tenant_context
 from app.modules.audit import service as audit
@@ -143,7 +149,13 @@ def _ensure_owner_remains(session: Session, membership: Membership) -> None:
 
 def tenant_response(tenant: Tenant, role: Role) -> TenantResponse:
     return TenantResponse(
-        id=tenant.id, name=tenant.name, slug=tenant.slug, role=role, created_at=tenant.created_at
+        id=tenant.id,
+        name=tenant.name,
+        slug=tenant.slug,
+        role=role,
+        permissions=permissions_of(role),
+        manageable_roles=manageable_roles(role),
+        created_at=tenant.created_at,
     )
 
 

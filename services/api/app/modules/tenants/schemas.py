@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
-from app.core.permissions import Role
+from app.core.permissions import Permission, Role
 from app.modules.identity.service import normalize_email
 from app.modules.tenants.models import MembershipStatus
 
@@ -46,6 +46,9 @@ class TenantResponse(ResponseModel):
     name: str
     slug: str
     role: Role
+    # Lets the web app hide what the caller may not do. Every request is still checked.
+    permissions: list[Permission]
+    manageable_roles: list[Role]
     created_at: datetime
 
 

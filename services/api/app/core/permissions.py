@@ -55,6 +55,14 @@ _MANAGEABLE_ROLES: Mapping[Role, frozenset[Role]] = {
 }
 
 
+def permissions_of(role: Role) -> list[Permission]:
+    return [permission for permission in Permission if permission in _PERMISSIONS[role]]
+
+
+def manageable_roles(role: Role) -> list[Role]:
+    return [other for other in Role if other in _MANAGEABLE_ROLES[role]]
+
+
 class PermissionDeniedError(AppError):
     status_code = HTTPStatus.FORBIDDEN
     code = "PERMISSION_DENIED"

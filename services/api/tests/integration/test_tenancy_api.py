@@ -40,6 +40,15 @@ def test_creator_becomes_owner(owner: ApiUser, tenant_id: str, database: Databas
     assert event.request_id is not None
 
 
+def test_members_learn_what_they_may_do(team: dict[Role, ApiUser]) -> None:
+    [seen] = team[Role.VIEWER].get("/tenants").json()["items"]
+    assert seen["permissions"] == ["tenant:view", "documents:view", "chat:use"]
+    assert seen["manageable_roles"] == []
+    [seen] = team[Role.ADMIN].get("/tenants").json()["items"]
+    assert "members:manage" in seen["permissions"]
+    assert seen["manageable_roles"] == ["member", "viewer"]
+
+
 def test_slug_is_unique_and_failure_leaves_nothing(
     client: TestClient, owner: ApiUser, tenant_id: str
 ) -> None:
