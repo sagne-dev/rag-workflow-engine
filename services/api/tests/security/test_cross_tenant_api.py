@@ -70,3 +70,29 @@ def test_every_tenant_route_requires_login(client: TestClient) -> None:
     for method, path, body in _requests(str(uuid4()), str(uuid4())):
         response = client.request(method, f"/api/v1{path}", json=body)
         assert error_of(response) == (401, "NOT_AUTHENTICATED"), (method, path)
+
+
+def test_documents_are_invisible_to_other_tenants(victim: ApiUser, attacker: ApiUser) -> None:
+    victim_tenant = victim.create_tenant("victim-org")
+    own_tenant = attacker.get("/tenants").json()["items"][0]["id"]
+    path = f"/{victim.upload(victim_tenant).json()['id']}"
+
+    assert error_of(attacker.upload(victim_tenant)) == DENIED
+    for method, target in [("GET", ""), ("GET", path), ("DELETE", path)]:
+        assert error_of(attacker.documents(method, victim_tenant, target)) == DENIED
+    for method in ("GET", "DELETE"):
+        response = attacker.documents(method, own_tenant, path)
+        assert error_of(response) == (404, "DOCUMENT_NOT_FOUND")
+    assert attacker.documents("GET", own_tenant).json()["total"] == 0
+    assert victim.documents("GET", victim_tenant, path).status_code == 200
+
+
+def test_documents_need_login_and_a_valid_tenant_header(
+    client: TestClient, attacker: ApiUser
+) -> None:
+    tenant = {"X-Tenant-ID": str(uuid4())}
+    for method in ("GET", "POST"):
+        response = client.request(method, "/api/v1/documents", headers=tenant)
+        assert error_of(response) == (401, "NOT_AUTHENTICATED")
+    assert error_of(attacker.get("/documents")) == (422, "VALIDATION_ERROR")
+    assert error_of(attacker.documents("GET", "not-an-id")) == (422, "VALIDATION_ERROR")

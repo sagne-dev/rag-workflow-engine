@@ -79,6 +79,15 @@ def internal_error_response(request: Request) -> JSONResponse:
     )
 
 
+def body_too_large_response(request: Request) -> JSONResponse:
+    return _respond(
+        request,
+        HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+        "REQUEST_TOO_LARGE",
+        "The request is too large.",
+    )
+
+
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _handle_app_error)
     app.add_exception_handler(HTTPException, _handle_http_exception)

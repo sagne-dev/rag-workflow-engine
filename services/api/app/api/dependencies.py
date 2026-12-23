@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, Request
+from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ from app.infrastructure.database.session import Database
 from app.modules.identity.schemas import CurrentUser, VerifiedIdentity
 from app.modules.identity.service import resolve_user
 from app.modules.tenants import service as tenants
+from app.modules.tenants.access import TenantAccess
 
 _bearer = HTTPBearer(auto_error=False, description="OIDC access token")
 
@@ -66,3 +67,29 @@ def get_tenant_actor(tenant_id: UUID, session: SessionDep, user: CurrentUserDep)
 
 
 TenantActorDep = Annotated[TenantActor, Depends(get_tenant_actor)]
+
+TenantHeader = Annotated[
+    UUID, Header(alias="X-Tenant-ID", description="Selects an organization; grants nothing.")
+]
+
+
+def get_selected_tenant_actor(
+    x_tenant_id: TenantHeader, session: SessionDep, user: CurrentUserDep
+) -> TenantActor:
+    """The same check for routes that name the tenant in a header."""
+    return tenants.authorize(session, tenant_id=x_tenant_id, user=user)
+
+
+SelectedTenantActorDep = Annotated[TenantActor, Depends(get_selected_tenant_actor)]
+
+
+def get_tenant_access(
+    x_tenant_id: TenantHeader,
+    identity: Annotated[VerifiedIdentity, Depends(get_identity)],
+    database: Annotated[Database, Depends(get_database)],
+) -> TenantAccess:
+    """For routes that open their own transactions. Nothing is authorized yet."""
+    return TenantAccess(database=database, identity=identity, tenant_id=x_tenant_id)
+
+
+TenantAccessDep = Annotated[TenantAccess, Depends(get_tenant_access)]

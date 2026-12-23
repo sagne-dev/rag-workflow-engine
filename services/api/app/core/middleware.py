@@ -1,15 +1,17 @@
 """Request IDs, security headers, access logs and the last-resort error boundary."""
 
+import contextlib
 import logging
 import re
 import time
+from collections.abc import Mapping
 from uuid import uuid4
 
 from fastapi import Request
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.core.errors import internal_error_response
+from app.core.errors import body_too_large_response, internal_error_response
 from app.core.request_context import request_id_var
 
 logger = logging.getLogger(__name__)
@@ -64,3 +66,49 @@ class RequestContextMiddleware:
                 },
             )
             request_id_var.reset(token)
+
+
+class _BodyTooLargeError(Exception):
+    pass
+
+
+class BodyLimitMiddleware:
+    """Stops reading a request once it exceeds the limit for its path.
+
+    Counts the bytes received, because Content-Length can be missing.
+    """
+
+    def __init__(self, app: ASGIApp, default: int, by_path: Mapping[str, int]) -> None:
+        self.app = app
+        self._default = default
+        self._by_path = by_path
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        limit = self._by_path.get(scope["path"], self._default)
+        received = 0
+        exceeded = started = False
+
+        async def limited_receive() -> Message:
+            nonlocal received, exceeded
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > limit:
+                exceeded = True
+                raise _BodyTooLargeError
+            return message
+
+        async def guarded_send(message: Message) -> None:
+            nonlocal started
+            # The framework may answer the error above with its own response.
+            if not exceeded or started:
+                started = True
+                await send(message)
+
+        with contextlib.suppress(_BodyTooLargeError):
+            await self.app(scope, limited_receive, guarded_send)
+        if exceeded and not started:
+            await body_too_large_response(Request(scope))(scope, receive, send)

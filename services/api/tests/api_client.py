@@ -26,6 +26,21 @@ class ApiUser:
         )
         return response
 
+    def upload(self, tenant_id: str, content: bytes = b"hello", name: str = "note.txt") -> Response:
+        response: Response = self.client.post(
+            "/api/v1/documents", files={"file": (name, content)}, headers=self.headers(tenant_id)
+        )
+        return response
+
+    def headers(self, tenant_id: str) -> dict[str, str]:
+        return {"Authorization": f"Bearer {make_token(self.name)}", "X-Tenant-ID": tenant_id}
+
+    def documents(self, method: str, tenant_id: str, path: str = "") -> Response:
+        response: Response = self.client.request(
+            method, f"/api/v1/documents{path}", headers=self.headers(tenant_id)
+        )
+        return response
+
     def get(self, path: str) -> Response:
         return self.request("GET", path)
 

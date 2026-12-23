@@ -11,11 +11,17 @@ from app.api.v1.router import api_router
 from app.core.config import Environment, Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
-from app.core.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
+from app.core.middleware import REQUEST_ID_HEADER, BodyLimitMiddleware, RequestContextMiddleware
 from app.infrastructure.auth.token_verifier import JwksKeySource, TokenVerifier
 from app.infrastructure.database.engine import build_engine, check_database
 from app.infrastructure.database.session import Database
+from app.infrastructure.queue.rate_limit import RateLimiter
 from app.infrastructure.queue.redis_client import build_redis, check_redis
+from app.infrastructure.storage.local import LocalFileStorage
+from app.modules.documents.upload import DocumentUploader, UploadLimits
+
+_KIB = 1024
+_MIB = 1024 * _KIB
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -46,11 +52,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         audience=settings.auth_audience,
         keys=JwksKeySource(settings.auth_jwks_url),
     )
+    max_upload_bytes = settings.max_upload_size_mb * _MIB
+    app.state.document_uploader = DocumentUploader(
+        storage=LocalFileStorage(settings.local_storage_path),
+        limiter=RateLimiter(redis),
+        limits=UploadLimits(
+            max_bytes=max_upload_bytes,
+            per_minute_per_user=settings.uploads_per_minute_per_user,
+            per_minute_per_tenant=settings.uploads_per_minute_per_tenant,
+            documents_per_tenant=settings.max_documents_per_tenant,
+        ),
+    )
     app.state.readiness_probes = {
         "database": partial(check_database, engine),
         "redis": partial(check_redis, redis),
     }
 
+    app.add_middleware(
+        BodyLimitMiddleware,
+        default=256 * _KIB,
+        # Allows for the multipart headers around the file.
+        by_path={f"{api_router.prefix}/documents": max_upload_bytes + 16 * _KIB},
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.web_origin],
