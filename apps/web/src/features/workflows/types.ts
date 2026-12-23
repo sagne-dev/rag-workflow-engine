@@ -25,11 +25,15 @@ export type ActionSettings = Partial<
 export const PRIORITIES = ["low", "normal", "high"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
-export interface ReportProblem {
-  title: string;
-  description: string;
-  priority: Priority;
-}
+const reportProblemSchema = z.object({
+  title: z.string(),
+  description: z.string(),
+  priority: z.enum(PRIORITIES),
+});
+export type ReportProblem = z.infer<typeof reportProblemSchema>;
+
+/** A form that AI filled in. Nobody has sent it yet. */
+export const draftSchema = z.object({ input: reportProblemSchema });
 
 const statusSchema = z.enum([
   "waiting",

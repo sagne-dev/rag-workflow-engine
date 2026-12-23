@@ -2,10 +2,10 @@
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from app.modules.integrations.models import Provider
 from app.modules.integrations.tickets import Ticket
@@ -47,6 +47,17 @@ class RunCreate(RequestModel):
     input: dict[str, Any]
     # Made once per form by the client, so that sending it twice has no effect.
     idempotency_key: UUID
+
+
+class DraftRequest(RequestModel):
+    # The installation sets the exact limit.
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)]
+
+
+class DraftResponse(BaseModel):
+    """A filled-in form for `RunCreate.input`. Nothing has been requested yet."""
+
+    input: dict[str, Any]
 
 
 class RunView(StrEnum):

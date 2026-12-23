@@ -1,7 +1,8 @@
 """A stand-in for a chat model, for development and tests without an API key.
 
 It repeats the sentence that shares the most words with the question. It understands
-nothing, so it is refused in production. It reads the prompts of `app.modules.chat.prompts`.
+nothing, so it is refused in production. It reads the prompts of `app.modules.chat` and
+`app.modules.workflows.drafting`.
 """
 
 import json
@@ -22,7 +23,11 @@ class FakeChat:
     ) -> ChatResult[T]:
         data = json.loads(prompt)
         reply = reply_format.model_validate(
-            _answer(data) if "passages" in data else _standalone_question(data)
+            _answer(data)
+            if "passages" in data
+            else _filled_form(data)
+            if "text" in data
+            else _standalone_question(data)
         )
         return ChatResult(
             reply,
@@ -47,6 +52,15 @@ def _answer(data: dict[str, Any]) -> dict[str, Any]:
 def _standalone_question(data: dict[str, Any]) -> dict[str, Any]:
     earlier = [turn["question"] for turn in data["conversation"]]
     return {"question": " ".join([*earlier[-1:], data["question"]])}
+
+
+def _filled_form(data: dict[str, Any]) -> dict[str, Any]:
+    text = data["text"]
+    return {
+        "title": re.split(r"(?<=[.!?])\s|\n", text)[0][:100],
+        "description": text,
+        "priority": "high" if "urgent" in text.lower() else "normal",
+    }
 
 
 def _words(text: str) -> set[str]:

@@ -27,6 +27,7 @@ from app.modules.chat.limits import ChatLimits
 from app.modules.documents.upload import DocumentUploader, UploadLimits
 from app.modules.integrations.setup import ConnectionSetup
 from app.modules.retrieval.search import Searcher
+from app.modules.workflows.drafting import Drafter
 from app.modules.workflows.limits import WorkflowLimits
 
 _KIB = 1024
@@ -84,6 +85,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.assistant = Assistant(
         chat=build_chat(settings), searcher=app.state.searcher, limits=app.state.chat_limits
+    )
+    app.state.drafter = Drafter(
+        app.state.assistant.chat, app.state.chat_limits, app.state.assistant.slots
     )
     app.state.workflow_limits = WorkflowLimits(
         limiter=limiter, requests_per_minute_per_user=settings.requests_per_minute_per_user

@@ -11,10 +11,14 @@ import {
   actionKeySchema,
   actionSchema,
   type ActionSettings,
+  draftSchema,
   type ReportProblem,
   runSchema,
   type RunStep,
 } from "./types";
+
+// As long as an answer in the chat may take.
+const AI_TIMEOUT = 3 * 60_000;
 
 const EXPLANATIONS: Record<string, string> = {
   VALIDATION_ERROR:
@@ -23,6 +27,25 @@ const EXPLANATIONS: Record<string, string> = {
   IDEMPOTENCY_KEY_REUSED:
     "This form was already sent before your last change. You find it under Requests.",
 };
+
+/** Lets AI fill in the form. This creates no request. */
+export async function draftProblem(
+  slug: string,
+  text: string,
+): Promise<ActionResult<ReportProblem>> {
+  return forAction(async () => {
+    const { id: tenantId } = await getOrganization(slug);
+    const { input } = await callApi({
+      method: "POST",
+      path: "/workflows/report_problem/draft",
+      tenantId,
+      json: { text },
+      schema: draftSchema,
+      timeout: AI_TIMEOUT,
+    });
+    return input;
+  });
+}
 
 /** `key` belongs to one opened form: sending it again leads to the same request. */
 export async function submitRequest(

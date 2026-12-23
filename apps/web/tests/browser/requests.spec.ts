@@ -101,3 +101,20 @@ test("someone alone can do without approval, until the connection is removed", a
   await page.goto(`${address}/requests`);
   await expect(page.getByRole("link", { name: "Sent at once" })).toBeVisible();
 });
+
+test("AI fills in the form, and a person sends it", async ({ page }) => {
+  await signIn(page, "alice");
+  const address = await createOrganization(page, "Requests");
+  await setUp(page, address);
+  await page.goto(`${address}/requests`);
+  await page.getByRole("link", { name: "Report a problem" }).click();
+  await page.getByLabel(/own words/).fill("The heating is off. This is urgent.");
+  await page.getByRole("button", { name: "Fill in the form" }).click();
+  await expect(page.getByText("Check every field before you send it.")).toBeVisible();
+  await expect(page.getByLabel("Title")).toHaveValue("The heating is off.");
+  await expect(page.getByLabel("Priority")).toHaveValue("high");
+  await page.getByLabel("Title").fill("Heating off in room 4");
+  await page.getByRole("button", { name: "Ask for approval" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Heating off in room 4" })).toBeVisible();
+  await expect(main(page)).toContainText("Waiting for approval");
+});

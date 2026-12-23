@@ -72,6 +72,14 @@ class DestinationChangedError(AppError):
         super().__init__("The action now leads somewhere else. A new request is needed.")
 
 
+class DraftNotPossibleError(AppError):
+    status_code = HTTPStatus.UNPROCESSABLE_ENTITY
+    code = "DRAFT_NOT_POSSIBLE"
+
+    def __init__(self) -> None:
+        super().__init__("The AI could not fill in the form from this text.")
+
+
 class ApprovalNeededError(AppError):
     status_code = HTTPStatus.CONFLICT
     code = "APPROVAL_NEEDED"

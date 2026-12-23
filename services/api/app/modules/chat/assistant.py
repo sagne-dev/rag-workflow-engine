@@ -1,31 +1,22 @@
 """Answers one question from start to finish."""
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass, field
-from threading import BoundedSemaphore
 
 from app.core.errors import AppError
 from app.core.permissions import Permission
-from app.modules.chat import model_calls, service
+from app.modules.chat import service
 from app.modules.chat.answering import Answerer
-from app.modules.chat.exceptions import AssistantBusyError
 from app.modules.chat.follow_up import Exchange, FollowUpRewriter
 from app.modules.chat.limits import ChatLimits
-from app.modules.chat.model_calls import ModelCall
 from app.modules.chat.schemas import AnswerResponse, QuestionRequest
+from app.modules.llm import model_calls
 from app.modules.llm.chat import ChatProvider
+from app.modules.llm.model_calls import ModelCall
+from app.modules.llm.slots import ModelSlots
 from app.modules.retrieval.search import Searcher
 from app.modules.tenants.access import TenantAccess
 
 _PASSAGES = 8
-# Each waiting question occupies one of the 40 threads that serve all requests. Without
-# this limit, a slow AI provider would also stop uploads and health checks.
-_CONCURRENT_QUESTIONS = 20
-
-
-def _question_slots() -> BoundedSemaphore:
-    return BoundedSemaphore(_CONCURRENT_QUESTIONS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +24,7 @@ class Assistant:
     chat: ChatProvider
     searcher: Searcher
     limits: ChatLimits
-    slots: BoundedSemaphore = field(default_factory=_question_slots)
+    slots: ModelSlots = field(default_factory=ModelSlots)
 
     def ask(self, access: TenantAccess, request: QuestionRequest) -> AnswerResponse:
         """No database connection is held while waiting for the AI provider.
@@ -48,7 +39,7 @@ class Assistant:
                 earlier = service.recent_exchanges(session, actor, request.conversation_id)
         self.limits.check_text(request.question)
 
-        with self._slot():
+        with self.slots.hold():
             self.limits.count_question(actor)
             question, calls = request.question, list[ModelCall]()
             if earlier:
@@ -79,12 +70,3 @@ class Assistant:
                 failure = exc
         # Raised only now, because raising earlier would undo the record of the cost.
         raise failure
-
-    @contextmanager
-    def _slot(self) -> Iterator[None]:
-        if not self.slots.acquire(blocking=False):
-            raise AssistantBusyError
-        try:
-            yield
-        finally:
-            self.slots.release()

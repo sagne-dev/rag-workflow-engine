@@ -27,12 +27,3 @@ class SourceDeletedError(AppError):
 
     def __init__(self) -> None:
         super().__init__("A document used for this answer was just deleted. Ask again.")
-
-
-class AssistantBusyError(AppError):
-    status_code = HTTPStatus.SERVICE_UNAVAILABLE
-    code = "ASSISTANT_BUSY"
-    headers = {"Retry-After": "10"}  # noqa: RUF012  # never changed
-
-    def __init__(self) -> None:
-        super().__init__("Too many questions are being answered. Try again shortly.")

@@ -8,7 +8,6 @@ from dataclasses import dataclass
 
 from pydantic import Field
 
-from app.modules.chat.model_calls import ModelCall, log_unavailable, milliseconds_since
 from app.modules.llm.chat import (
     ChatProvider,
     ChatReplyUnusableError,
@@ -16,6 +15,7 @@ from app.modules.llm.chat import (
     ReplyFormat,
 )
 from app.modules.llm.exceptions import AIUnavailableError
+from app.modules.llm.model_calls import ModelCall, log_unavailable, milliseconds_since
 
 logger = logging.getLogger(__name__)
 

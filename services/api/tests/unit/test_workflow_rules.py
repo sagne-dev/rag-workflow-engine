@@ -1,5 +1,6 @@
 """The fixed parts of workflows: forms, tickets and status rules."""
 
+import json
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -117,3 +118,24 @@ def test_ticket_text_notifies_nobody_and_hides_nothing(written: str, sent: str) 
     expected = sent.replace("|", "\u200b")
     assert ticket.title == expected
     assert ticket.body.startswith(f"{expected}\n\n---\n")
+
+
+def test_ai_fills_in_the_same_fields_as_the_form() -> None:
+    for action in ACTIONS.values():
+        schema = action.draft.model_json_schema()
+        assert schema["required"] == list(action.form.model_fields)
+        assert "$ref" not in json.dumps(schema)
+
+
+def test_what_ai_wrote_is_tidied_before_it_is_checked() -> None:
+    action = ACTIONS[ActionKey.REPORT_PROBLEM]
+    draft = action.draft(
+        title=" The door\nis \u202estuck " + "x" * 200,
+        description="\r\nIt is\x00 stuck. " + "y" * 6000,
+        priority="high",
+    )
+    form, _ = action.prepare(action.tidy(draft))
+    assert form.title.startswith("The door is stuck xxx")
+    assert len(form.title) == 120
+    assert form.description.startswith("It is stuck. yyy")
+    assert len(form.description) == 5000

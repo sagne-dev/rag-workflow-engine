@@ -6,7 +6,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.modules.chat.citations import Statement, UnverifiedAnswerError, verify
-from app.modules.chat.model_calls import ModelCall, log_unavailable, milliseconds_since
 from app.modules.chat.models import Outcome
 from app.modules.chat.prompts import ANSWER_INSTRUCTIONS, AnswerReply, answer_prompt
 from app.modules.llm.chat import (
@@ -15,6 +14,7 @@ from app.modules.llm.chat import (
     ChatUnavailableError,
 )
 from app.modules.llm.exceptions import AIUnavailableError
+from app.modules.llm.model_calls import ModelCall, log_unavailable, milliseconds_since
 from app.modules.retrieval.schemas import Passage
 
 logger = logging.getLogger(__name__)

@@ -11,3 +11,12 @@ class AIUnavailableError(AppError):
 
     def __init__(self) -> None:
         super().__init__("The AI service did not respond properly. Try again shortly.")
+
+
+class AssistantBusyError(AppError):
+    status_code = HTTPStatus.SERVICE_UNAVAILABLE
+    code = "ASSISTANT_BUSY"
+    headers = {"Retry-After": "10"}  # noqa: RUF012  # never changed
+
+    def __init__(self) -> None:
+        super().__init__("The AI service is busy with other requests. Try again shortly.")

@@ -4,7 +4,6 @@ import json
 import logging
 from collections.abc import Callable
 from dataclasses import replace
-from threading import BoundedSemaphore
 from typing import Any
 
 import pytest
@@ -20,6 +19,7 @@ from app.infrastructure.database.session import Database
 from app.modules.chat import service
 from app.modules.chat.assistant import Assistant
 from app.modules.llm.chat import ChatReplyUnusableError, ChatUnavailableError
+from app.modules.llm.slots import ModelSlots
 from tests.api_client import ApiUser, add_member, error_of
 from tests.library import Library, open_library
 from tests.pdf import make_pdf
@@ -354,8 +354,8 @@ def test_questions_are_limited(library: Library, client: TestClient) -> None:
     assert error_of(response) == (429, "RATE_LIMITED")
     assert int(response.headers["Retry-After"]) <= 24 * 60 * 60
 
-    state.assistant = replace(normal, slots=BoundedSemaphore(1))
-    with state.assistant.slots:
+    state.assistant = replace(normal, slots=ModelSlots(1))
+    with state.assistant.slots.hold():
         assert error_of(_ask(library)) == (503, "ASSISTANT_BUSY")
     assert _ask(library).status_code == 200
 

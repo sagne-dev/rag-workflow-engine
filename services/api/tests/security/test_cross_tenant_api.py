@@ -124,6 +124,7 @@ def test_workflows_refuse_outsiders(victim: ApiUser, attacker: ApiUser, database
     for method, target, data in [
         ("GET", "/workflows", None),
         ("PATCH", "/workflows/report_problem", {"admins_can_approve": True}),
+        ("POST", "/workflows/report_problem/draft", {"text": "It is broken."}),
         ("POST", "/workflow-runs", body),
         ("GET", "/workflow-runs?view=all", None),
         ("GET", run, None),
