@@ -2,11 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Navigation } from "@/components/layout/navigation";
 import { SignOutButton } from "@/features/auth/sign-out-button";
-import { getOrganizationForPage } from "@/features/organizations/queries";
+import { getOrganizationForPage, listOrganizations } from "@/features/organizations/queries";
 import { may } from "@/features/organizations/types";
+import { forPage } from "@/lib/api-client/for-page";
 
 export async function generateMetadata({ params }: LayoutProps<"/o/[slug]">): Promise<Metadata> {
-  const { name } = await getOrganizationForPage((await params).slug);
+  const { slug } = await params;
+  const organization = (await forPage(listOrganizations())).find((item) => item.slug === slug);
+  if (!organization) return {}; // The layout answers with "not found", under the general title.
+  const { name } = organization;
   return { title: { default: name, template: `%s · ${name}` } };
 }
 

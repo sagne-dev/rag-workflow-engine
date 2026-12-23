@@ -10,7 +10,10 @@ export function OrganizationList({ organizations }: { organizations: Organizatio
             href={`/o/${slug}/chat`}
             className="flex items-baseline justify-between gap-4 px-1 py-4 hover:bg-panel"
           >
-            <span className="min-w-0 font-medium wrap-break-word">{name}</span>
+            <span className="flex min-w-0 flex-col">
+              <span className="font-medium wrap-break-word">{name}</span>
+              <span className="text-sm text-muted wrap-anywhere">{slug}</span>
+            </span>
             <span className="text-sm text-muted">{ROLE_LABELS[role]}</span>
           </Link>
         </li>
