@@ -5,7 +5,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 from app.core.permissions import Role
 from app.infrastructure.database.session import Database, set_tenant_context

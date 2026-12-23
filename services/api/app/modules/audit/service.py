@@ -19,6 +19,9 @@ class AuditAction(StrEnum):
     INVITATION_CREATED = "invitation.created"
     INVITATION_REVOKED = "invitation.revoked"
     INVITATION_ACCEPTED = "invitation.accepted"
+    DOCUMENT_UPLOADED = "document.uploaded"
+    DOCUMENT_DELETED = "document.deleted"
+    DOCUMENT_REPROCESS_REQUESTED = "document.reprocess_requested"
 
 
 def record(
@@ -28,7 +31,7 @@ def record(
     resource_id: UUID,
     details: dict[str, str] | None = None,
 ) -> None:
-    """Record a completed change. Never put secrets or email addresses in `details`."""
+    """Record a completed change. Never put secrets, email addresses or filenames in `details`."""
     session.add(
         AuditEvent(
             tenant_id=actor.tenant_id,

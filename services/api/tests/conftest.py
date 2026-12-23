@@ -21,7 +21,17 @@ DATABASE_SQL = API_ROOT.parents[1] / "infra/postgres/init/02-database.sql"
 # This database is dropped and recreated. The fixed prefix protects real ones; the
 # suffix lets separate pytest processes run at the same time.
 TEST_DATABASE = f"rag_engine_test{os.environ.get('TEST_DATABASE_SUFFIX', '')}"
-TABLES = ("users", "tenants", "memberships", "invitations", "audit_events")
+TABLES = (
+    "users",
+    "tenants",
+    "memberships",
+    "invitations",
+    "audit_events",
+    "documents",
+    "document_chunks",
+    "ingestion_jobs",
+    "usage_records",
+)
 
 
 class _AdminSettings(_EnvSettings):

@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 
-import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
@@ -61,7 +61,7 @@ def test_token_without_email_is_refused(client: TestClient) -> None:
 
 def test_real_keycloak_token(test_settings: Settings, engine: Engine) -> None:
     """The one test that uses the real login server and its published keys."""
-    response = httpx.post(
+    response = httpx2.post(
         f"{test_settings.auth_issuer_url}/protocol/openid-connect/token",
         data={
             "grant_type": "password",

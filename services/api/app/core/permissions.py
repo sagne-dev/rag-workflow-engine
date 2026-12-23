@@ -21,13 +21,19 @@ class Permission(StrEnum):
     TENANT_UPDATE = "tenant:update"
     MEMBERS_VIEW = "members:view"
     MEMBERS_MANAGE = "members:manage"
+    DOCUMENTS_VIEW = "documents:view"
+    # Includes deleting documents one uploaded oneself.
+    DOCUMENTS_UPLOAD = "documents:upload"
+    DOCUMENTS_MANAGE = "documents:manage"
 
 
 _PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
     Role.OWNER: frozenset(Permission),
     Role.ADMIN: frozenset(Permission),
-    Role.MEMBER: frozenset({Permission.TENANT_VIEW}),
-    Role.VIEWER: frozenset({Permission.TENANT_VIEW}),
+    Role.MEMBER: frozenset(
+        {Permission.TENANT_VIEW, Permission.DOCUMENTS_VIEW, Permission.DOCUMENTS_UPLOAD}
+    ),
+    Role.VIEWER: frozenset({Permission.TENANT_VIEW, Permission.DOCUMENTS_VIEW}),
 }
 
 # Whom each role may invite, change or remove. Admins cannot touch other admins,
@@ -56,8 +62,11 @@ class TenantActor:
     user_id: UUID
     role: Role
 
+    def can(self, permission: Permission) -> bool:
+        return permission in _PERMISSIONS[self.role]
+
     def require(self, permission: Permission) -> None:
-        if permission not in _PERMISSIONS[self.role]:
+        if not self.can(permission):
             raise PermissionDeniedError
 
     def require_can_manage(self, *roles: Role) -> None:

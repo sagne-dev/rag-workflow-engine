@@ -3,6 +3,7 @@
 Each statement deliberately omits tenant filters: the database alone must hold.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -10,7 +11,7 @@ from uuid import UUID, uuid4
 import pytest
 from alembic import command
 from sqlalchemy import URL, Engine, create_engine, delete, func, select, text, update
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from app.core.permissions import Role
@@ -19,17 +20,34 @@ from app.infrastructure.database.session import (
     Database,
     set_identity_context,
     set_invitation_context,
+    set_job_dispatch_context,
     set_tenant_context,
     set_user_context,
 )
 from app.modules.audit.models import AuditEvent
+from app.modules.documents.models import Document
 from app.modules.identity.models import User
+from app.modules.ingestion.models import DocumentChunk, IngestionJob, JobKind
+from app.modules.llm.embeddings import EMBEDDING_DIMENSIONS
 from app.modules.tenants.models import Invitation, Membership, Tenant
+from app.modules.usage.models import UsageRecord
 from tests.conftest import alembic_config
 
 pytestmark = pytest.mark.integration
 
-ALL_MODELS: tuple[type[Base], ...] = (User, Tenant, Membership, Invitation, AuditEvent)
+ALL_MODELS: tuple[type[Base], ...] = (
+    User,
+    Tenant,
+    Membership,
+    Invitation,
+    AuditEvent,
+    Document,
+    DocumentChunk,
+    IngestionJob,
+    UsageRecord,
+)
+NOTHING = [0] * len(ALL_MODELS)
+ONE_OF_EACH = [1] * len(ALL_MODELS)
 RLS_VIOLATION = "violates row-level security policy"
 
 
@@ -38,10 +56,11 @@ class Org:
     tenant_id: UUID
     user_id: UUID
     invitation_hash: str
+    document_id: UUID
 
 
 def _create_org(database: Database, name: str) -> Org:
-    org = Org(uuid4(), uuid4(), f"hash-{name}")
+    org = Org(uuid4(), uuid4(), f"hash-{name}", uuid4())
     with database.transaction() as session:
         set_identity_context(session, issuer="test", subject=name)
         set_tenant_context(session, org.tenant_id)
@@ -51,7 +70,50 @@ def _create_org(database: Database, name: str) -> Org:
         session.add(Membership(tenant_id=org.tenant_id, user_id=org.user_id, role=Role.OWNER))
         session.add(_invitation(org, org.invitation_hash))
         session.add(_event(org))
+        session.add(_document(org, org.document_id))
+        session.flush()
+        session.add_all([_chunk(org, org.document_id), _job(org, org.document_id), _usage(org)])
     return org
+
+
+def _document(org: Org, document_id: UUID) -> Document:
+    return Document(
+        id=document_id,
+        tenant_id=org.tenant_id,
+        uploaded_by=org.user_id,
+        filename="a.txt",
+        media_type="text/plain",
+        size_bytes=1,
+        content_sha256=str(document_id),
+    )
+
+
+def _chunk(org: Org, document_id: UUID, index: int = 0) -> DocumentChunk:
+    return DocumentChunk(
+        tenant_id=org.tenant_id,
+        document_id=document_id,
+        chunk_index=index,
+        content="text",
+        content_hash="hash",
+        embedding=[0.5] * EMBEDDING_DIMENSIONS,
+        embedding_model="test",
+    )
+
+
+def _job(org: Org, document_id: UUID) -> IngestionJob:
+    return IngestionJob(tenant_id=org.tenant_id, document_id=document_id, kind=JobKind.INDEX)
+
+
+def _usage(org: Org) -> UsageRecord:
+    return UsageRecord(
+        tenant_id=org.tenant_id,
+        user_id=org.user_id,
+        operation="embedding",
+        provider="test",
+        model="test",
+        input_tokens=1,
+        latency_ms=1,
+    )
 
 
 def _invitation(org: Org, token_hash: str) -> Invitation:
@@ -105,20 +167,20 @@ def test_models_match_migrations(owner_url: URL) -> None:
 
 def test_no_context_sees_nothing(database: Database, orgs: tuple[Org, Org]) -> None:
     with database.transaction() as session:
-        assert _counts(session) == [0, 0, 0, 0, 0]
+        assert _counts(session) == NOTHING
 
 
 def test_unknown_tenant_sees_nothing(database: Database, orgs: tuple[Org, Org]) -> None:
     with database.transaction() as session:
         set_tenant_context(session, uuid4())
-        assert _counts(session) == [0, 0, 0, 0, 0]
+        assert _counts(session) == NOTHING
 
 
 def test_tenant_sees_only_its_own_rows(database: Database, orgs: tuple[Org, Org]) -> None:
     alpha, _ = orgs
     with database.transaction() as session:
         set_tenant_context(session, alpha.tenant_id)
-        assert _counts(session) == [1, 1, 1, 1, 1]
+        assert _counts(session) == ONE_OF_EACH
         assert session.scalars(select(Tenant.id)).all() == [alpha.tenant_id]
         assert session.scalars(select(User.id)).all() == [alpha.user_id]
 
@@ -141,6 +203,50 @@ def test_invitation_context_exposes_one_invitation(
     with database.transaction() as session:
         set_invitation_context(session, alpha.invitation_hash)
         assert session.scalars(select(Invitation.tenant_id)).all() == [alpha.tenant_id]
+
+
+def test_dispatcher_sees_all_jobs_and_nothing_else(
+    database: Database, orgs: tuple[Org, Org]
+) -> None:
+    with database.transaction() as session:
+        set_job_dispatch_context(session)
+        assert set(session.scalars(select(IngestionJob.tenant_id))) == {
+            org.tenant_id for org in orgs
+        }
+        assert sum(_counts(session)) == len(orgs)
+        assert session.scalars(delete(IngestionJob).returning(IngestionJob.tenant_id)).all() == []
+
+
+@pytest.mark.parametrize("make_row", [_chunk, _job])
+def test_rows_cannot_point_at_another_tenants_document(
+    database: Database, orgs: tuple[Org, Org], make_row: Callable[[Org, UUID], Base]
+) -> None:
+    """The row itself is valid for beta; only its document belongs to alpha."""
+    alpha, beta = orgs
+    with database.transaction() as session:  # Otherwise uniqueness fails first.
+        set_tenant_context(session, alpha.tenant_id)
+        session.execute(delete(DocumentChunk))
+        session.execute(delete(IngestionJob))
+    with (
+        pytest.raises(IntegrityError, match="foreign key"),
+        database.transaction() as session,
+    ):
+        set_tenant_context(session, beta.tenant_id)
+        session.add(make_row(beta, alpha.document_id))
+
+
+def test_deleting_a_document_removes_its_chunks_and_job(
+    database: Database, orgs: tuple[Org, Org]
+) -> None:
+    alpha, beta = orgs
+    with database.transaction() as session:
+        set_tenant_context(session, alpha.tenant_id)
+        session.execute(delete(Document))
+        assert session.scalars(select(DocumentChunk.id)).all() == []
+        assert session.scalars(select(IngestionJob.document_id)).all() == []
+    with database.transaction() as session:
+        set_tenant_context(session, beta.tenant_id)
+        assert _counts(session) == ONE_OF_EACH
 
 
 def test_cannot_change_or_delete_other_tenants_rows(
@@ -174,6 +280,9 @@ def test_cannot_insert_into_another_tenant(
         _invitation(alpha, "forged"),
         _event(alpha),
         Tenant(id=uuid4(), name="stray", slug="stray"),
+        _document(alpha, uuid4()),
+        _chunk(alpha, alpha.document_id, index=1),
+        _usage(alpha),
     ]
     for row in rows:
         with (
@@ -204,6 +313,10 @@ def test_cannot_create_a_user_for_another_login(database: Database) -> None:
         "UPDATE users SET subject = 'x'",
         "UPDATE invitations SET role = 'owner'",
         "DELETE FROM tenants",
+        "UPDATE documents SET tenant_id = gen_random_uuid()",
+        "UPDATE document_chunks SET content = 'x'",
+        "UPDATE ingestion_jobs SET tenant_id = gen_random_uuid()",
+        "DELETE FROM usage_records",
     ],
 )
 def test_forbidden_statements_lack_privilege(
@@ -226,9 +339,9 @@ def test_context_does_not_leak_through_the_pool(
         with database.transaction() as session:
             set_tenant_context(session, orgs[0].tenant_id)
             first = session.scalar(text("SELECT pg_backend_pid()"))
-            assert _counts(session) == [1, 1, 1, 1, 1]
+            assert _counts(session) == ONE_OF_EACH
         with database.transaction() as session:
             assert session.scalar(text("SELECT pg_backend_pid()")) == first
-            assert _counts(session) == [0, 0, 0, 0, 0]
+            assert _counts(session) == NOTHING
     finally:
         single.dispose()

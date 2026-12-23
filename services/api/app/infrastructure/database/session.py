@@ -45,6 +45,11 @@ def set_tenant_context(session: Session, tenant_id: UUID) -> None:
     _set_local(session, "tenant_id", str(tenant_id))
 
 
+def set_job_dispatch_context(session: Session) -> None:
+    """Expose the IDs of waiting jobs in every tenant. Only for the job dispatcher."""
+    _set_local(session, "job_dispatch", "on")
+
+
 def set_invitation_context(session: Session, token_hash: str) -> None:
     """Expose the single invitation whose token the caller holds."""
     _set_local(session, "invitation_hash", token_hash)
