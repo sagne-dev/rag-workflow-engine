@@ -98,6 +98,8 @@ def test_settings(owner_url: URL, tmp_path_factory: pytest.TempPathFactory) -> S
             "max_upload_size_mb": 1,
             "embedding_provider": "fake",
             "chat_provider": "fake",
+            "fake_tickets_enabled": True,
+            "requests_per_minute_per_user": 1000,
         }
     )
 
@@ -129,9 +131,13 @@ class RecordingPublisher:
 
     def __init__(self) -> None:
         self.published: list[tuple[UUID, UUID]] = []
+        self.published_runs: list[tuple[UUID, UUID]] = []
 
     def publish(self, tenant_id: UUID, document_id: UUID) -> None:
         self.published.append((tenant_id, document_id))
+
+    def publish_run(self, tenant_id: UUID, run_id: UUID) -> None:
+        self.published_runs.append((tenant_id, run_id))
 
 
 @pytest.fixture

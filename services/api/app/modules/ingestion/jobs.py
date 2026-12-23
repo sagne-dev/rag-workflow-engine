@@ -14,13 +14,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.session import set_job_dispatch_context
+from app.infrastructure.queue.timing import LEASE
 from app.modules.documents.models import Document
 from app.modules.ingestion.exceptions import ClaimLostError
 from app.modules.ingestion.models import IngestionJob, JobKind
-
-# Longer than the worker's hard time limit, so a job is only taken over once the
-# run that claimed it is certainly dead.
-LEASE = timedelta(minutes=10)
 
 
 @dataclass(frozen=True, slots=True)

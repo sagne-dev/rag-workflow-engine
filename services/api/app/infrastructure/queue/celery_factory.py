@@ -27,11 +27,15 @@ def create_celery(settings: Settings) -> Celery:
         broker_connection_retry_on_startup=True,
         broker_transport_options={"socket_connect_timeout": 2},
         beat_schedule={
-            "dispatch-ingestion-jobs": {
-                "task": "ingestion.dispatch",
+            name: {
+                "task": task,
                 "schedule": DISPATCH_SECONDS,
                 "options": {"expires": DISPATCH_SECONDS},
             }
+            for name, task in (
+                ("dispatch-ingestion-jobs", "ingestion.dispatch"),
+                ("dispatch-workflow-jobs", "workflows.dispatch"),
+            )
         },
     )
     return celery

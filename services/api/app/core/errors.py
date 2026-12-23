@@ -1,8 +1,9 @@
 """Application errors and the single error response format."""
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from http import HTTPStatus
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -18,6 +19,7 @@ class AppError(Exception):
     status_code: int = HTTPStatus.BAD_REQUEST
     code: str = "BAD_REQUEST"
     headers: Mapping[str, str] | None = None
+    details: list[dict[str, str]] | None = None
 
     def __init__(self, message: str) -> None:
         super().__init__(message)
@@ -40,11 +42,31 @@ def _respond(
     return JSONResponse({"error": error}, status_code=status, headers=headers)
 
 
+def validation_details(
+    errors: Iterable[Mapping[str, Any]], prefix: tuple[str, ...] = ()
+) -> list[dict[str, str]]:
+    """Pydantic's `input` is omitted: it would echo submitted values back."""
+    return [
+        {
+            "field": ".".join(str(part) for part in (*prefix, *item["loc"])),
+            "message": str(item["msg"]),
+        }
+        for item in errors
+    ]
+
+
 async def _handle_app_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)  # noqa: S101  # guaranteed by registration
     if exc.status_code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
         logger.warning("Request refused", extra={"error_code": exc.code})
-    return _respond(request, exc.status_code, exc.code, exc.message, headers=exc.headers)
+    return _respond(
+        request,
+        exc.status_code,
+        exc.code,
+        exc.message,
+        details=exc.details,
+        headers=exc.headers,
+    )
 
 
 async def _handle_http_exception(request: Request, exc: Exception) -> JSONResponse:
@@ -56,17 +78,12 @@ async def _handle_http_exception(request: Request, exc: Exception) -> JSONRespon
 
 async def _handle_validation_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RequestValidationError)  # noqa: S101
-    # Pydantic's `input` is omitted: it would echo submitted values back.
-    details = [
-        {"field": ".".join(str(part) for part in item["loc"]), "message": str(item["msg"])}
-        for item in exc.errors()
-    ]
     return _respond(
         request,
         HTTPStatus.UNPROCESSABLE_ENTITY,
         "VALIDATION_ERROR",
         "The request is invalid.",
-        details=details,
+        details=validation_details(exc.errors()),
     )
 
 

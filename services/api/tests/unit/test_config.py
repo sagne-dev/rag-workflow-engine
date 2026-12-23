@@ -58,6 +58,7 @@ def test_chat_provider_and_model(make_settings: SettingsFactory) -> None:
         ({"database_url": "postgresql+psycopg://u:change_me@h/db"}, "DATABASE_URL"),
         ({"redis_url": "redis://:change_me@h:6379/0"}, "REDIS_URL"),
         ({"log_level": "DEBUG"}, "LOG_LEVEL"),
+        ({"fake_tickets_enabled": True}, "FAKE_TICKETS_ENABLED"),
         ({"embedding_provider": "fake"}, "EMBEDDING_PROVIDER"),
         ({"chat_provider": "fake"}, "CHAT_PROVIDER"),
         ({"auth_issuer_url": "http://login.test"}, "AUTH_ISSUER_URL"),

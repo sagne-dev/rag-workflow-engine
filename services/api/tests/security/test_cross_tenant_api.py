@@ -5,7 +5,9 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.infrastructure.database.session import Database
 from tests.api_client import ApiUser, error_of
+from tests.workflow_org import FORM, open_workflow_org
 
 pytestmark = pytest.mark.integration
 DENIED = (403, "TENANT_ACCESS_DENIED")
@@ -110,6 +112,42 @@ def test_search_and_conversations_refuse_outsiders(victim: ApiUser, attacker: Ap
         response = attacker.call(method, own_tenant, path)
         assert error_of(response) == (404, "CONVERSATION_NOT_FOUND")
     assert victim.call("GET", tenant_id, path).status_code == 200
+
+
+def test_workflows_refuse_outsiders(victim: ApiUser, attacker: ApiUser, database: Database) -> None:
+    org = open_workflow_org(database, victim, "victim-org")
+    integration_id, run_id = org.connect(), org.request(victim)
+    body = {"action": "report_problem", "input": FORM, "idempotency_key": str(uuid4())}
+    run, connection = f"/workflow-runs/{run_id}", f"/integrations/{integration_id}"
+    steps = [f"{run}/{step}" for step in ("approve", "reject", "cancel", "check")]
+    for method, target, data in [
+        ("GET", "/workflows", None),
+        ("PATCH", "/workflows/report_problem", {"admins_can_approve": True}),
+        ("POST", "/workflow-runs", body),
+        ("GET", "/workflow-runs?view=all", None),
+        ("GET", run, None),
+        *[("POST", step, None) for step in steps],
+        ("GET", "/integrations", None),
+        ("POST", "/integrations", {"provider": "fake"}),
+        ("DELETE", connection, None),
+    ]:
+        assert error_of(attacker.call(method, org.tenant_id, target, data)) == DENIED, target
+        response = attacker.client.request(
+            method, f"/api/v1{target}", json=data, headers={"X-Tenant-ID": org.tenant_id}
+        )
+        assert error_of(response) == (401, "NOT_AUTHENTICATED"), target
+
+    # Naming another organization's rows from inside one's own.
+    own = attacker.get("/tenants").json()["items"][0]["id"]
+    for method, target in [("GET", run), *[("POST", step) for step in steps]]:
+        assert error_of(attacker.call(method, own, target)) == (404, "RUN_NOT_FOUND"), target
+    missing = (404, "INTEGRATION_NOT_FOUND")
+    assert error_of(attacker.call("DELETE", own, connection)) == missing
+    settings = {"integration_id": integration_id}
+    response = attacker.call("PATCH", own, "/workflows/report_problem", settings)
+    assert error_of(response) == missing
+    assert attacker.call("GET", own, "/workflow-runs?view=all").json()["total"] == 0
+    assert org.state(run_id) == ("waiting", None)
 
 
 def test_documents_need_login_and_a_valid_tenant_header(

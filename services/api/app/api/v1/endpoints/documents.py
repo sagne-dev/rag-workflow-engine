@@ -8,9 +8,13 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from app.api.dependencies import SelectedTenantActorDep, SessionDep, TenantAccessDep
+from app.api.dependencies import (
+    PublisherDep,
+    SelectedTenantActorDep,
+    SessionDep,
+    TenantAccessDep,
+)
 from app.core.pagination import Page, PageDep
-from app.infrastructure.queue.publisher import JobPublisher
 from app.modules.documents import service
 from app.modules.documents.exceptions import FileMissingError
 from app.modules.documents.models import DocumentStatus
@@ -41,16 +45,6 @@ def get_uploader(request: Request) -> DocumentUploader:
 
 
 UploaderDep = Annotated[DocumentUploader, Depends(get_uploader)]
-
-
-def get_publisher(request: Request) -> JobPublisher:
-    publisher: JobPublisher = request.app.state.job_publisher
-    return publisher
-
-
-# Background tasks run after the transaction has committed and the response was sent,
-# so a worker always finds the job it is told about.
-PublisherDep = Annotated[JobPublisher, Depends(get_publisher)]
 
 
 @router.post("", status_code=HTTPStatus.ACCEPTED, openapi_extra=_UPLOAD_SCHEMA)

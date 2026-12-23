@@ -17,6 +17,7 @@ _ALLOWED_EXTRA = (
     "error_type",
     "error_code",
     "document_id",
+    "run_id",
 )
 
 

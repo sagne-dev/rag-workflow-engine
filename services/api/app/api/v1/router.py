@@ -8,10 +8,13 @@ from app.api.v1.endpoints import (
     conversations,
     documents,
     health,
+    integrations,
     invitations,
     members,
     search,
     tenants,
+    workflow_runs,
+    workflows,
 )
 
 api_router = APIRouter(prefix="/api/v1")
@@ -25,3 +28,6 @@ api_router.include_router(documents.router)
 api_router.include_router(search.router)
 api_router.include_router(chat.router)
 api_router.include_router(conversations.router)
+api_router.include_router(workflows.router)
+api_router.include_router(workflow_runs.router)
+api_router.include_router(integrations.router)

@@ -97,6 +97,15 @@ def has_other_active_owner(session: Session, *, tenant_id: UUID, user_id: UUID) 
     return session.scalar(query.limit(1)) is not None
 
 
+def has_other_active_member(session: Session, *, tenant_id: UUID, user_id: UUID) -> bool:
+    query = select(Membership.id).where(
+        Membership.tenant_id == tenant_id,
+        Membership.user_id != user_id,
+        Membership.status == MembershipStatus.ACTIVE,
+    )
+    return session.scalar(query.limit(1)) is not None
+
+
 def is_member(
     session: Session, *, tenant_id: UUID, email: str | None = None, user_id: UUID | None = None
 ) -> bool:

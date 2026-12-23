@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.permissions import TenantActor
 from app.infrastructure.auth.token_verifier import AuthenticationError, TokenVerifier
 from app.infrastructure.database.session import Database
+from app.infrastructure.queue.publisher import JobPublisher
 from app.modules.identity.schemas import CurrentUser, VerifiedIdentity
 from app.modules.identity.service import resolve_user
 from app.modules.tenants import service as tenants
@@ -22,6 +23,16 @@ _bearer = HTTPBearer(auto_error=False, description="OIDC access token")
 def get_database(request: Request) -> Database:
     database: Database = request.app.state.database
     return database
+
+
+def get_publisher(request: Request) -> JobPublisher:
+    publisher: JobPublisher = request.app.state.job_publisher
+    return publisher
+
+
+# Send messages from background tasks. They run after the transaction has committed and
+# the response was sent, so a worker always finds the job it is told about.
+PublisherDep = Annotated[JobPublisher, Depends(get_publisher)]
 
 
 def get_token_verifier(request: Request) -> TokenVerifier:

@@ -4,13 +4,12 @@ No database connection is held while a file is parsed or a provider is called.
 """
 
 import logging
-import random
 import time
 from array import array
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from itertools import batched
 from uuid import UUID, uuid4
 
@@ -18,6 +17,7 @@ from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.session import Database, set_tenant_context
+from app.infrastructure.queue.timing import retry_delay
 from app.infrastructure.storage.base import FileStorage
 from app.modules.documents.models import Document, DocumentStatus
 from app.modules.ingestion import jobs
@@ -211,12 +211,6 @@ class IngestionPipeline:
                     document.status = DocumentStatus.QUEUED
         except ClaimLostError:
             logger.info("Job was superseded", extra={"document_id": str(claim.document_id)})
-
-
-def retry_delay(attempts: int) -> timedelta:
-    """About 30 s, 1, 2, 4 minutes and so on up to an hour, spread randomly."""
-    seconds = min(30 * 2 ** (attempts - 1), 3600)
-    return timedelta(seconds=seconds * random.uniform(0.75, 1.25))  # noqa: S311  # not security
 
 
 def _lock_document(session: Session, tenant_id: UUID, document_id: UUID) -> Document | None:

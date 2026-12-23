@@ -14,11 +14,12 @@ from sqlalchemy import func, select, update
 from app.core.config import Settings
 from app.infrastructure.database.session import Database, set_tenant_context
 from app.infrastructure.providers.fake_embeddings import FakeEmbeddings
+from app.infrastructure.queue.timing import retry_delay
 from app.infrastructure.storage.local import LocalFileStorage
 from app.modules.documents.models import Document
 from app.modules.ingestion import jobs
 from app.modules.ingestion.models import DocumentChunk, IngestionJob
-from app.modules.ingestion.pipeline import MAX_ATTEMPTS, IngestionPipeline, retry_delay
+from app.modules.ingestion.pipeline import MAX_ATTEMPTS, IngestionPipeline
 from app.modules.llm.embeddings import (
     EmbeddingRejectedError,
     EmbeddingResult,

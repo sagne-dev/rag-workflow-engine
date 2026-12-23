@@ -66,6 +66,9 @@ class Settings(_EnvSettings):
     searches_per_minute_per_user: int = Field(30, ge=1)
     questions_per_minute_per_user: int = Field(10, ge=1)
     questions_per_day_per_tenant: int = Field(500, ge=1)
+    requests_per_minute_per_user: int = Field(10, ge=1)
+    # Offers a practice connection that sends nothing: development and tests only.
+    fake_tickets_enabled: bool = False
 
     @field_validator("database_url")
     @classmethod
@@ -125,6 +128,8 @@ class Settings(_EnvSettings):
             problems.append("EMBEDDING_PROVIDER must not be fake")
         if self.chat_provider == "fake":
             problems.append("CHAT_PROVIDER must not be fake")
+        if self.fake_tickets_enabled:
+            problems.append("FAKE_TICKETS_ENABLED must be off")
         if self.log_level == "DEBUG":
             problems.append("LOG_LEVEL must not be DEBUG")
         if problems:

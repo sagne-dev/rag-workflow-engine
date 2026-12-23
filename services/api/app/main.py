@@ -15,6 +15,7 @@ from app.core.middleware import REQUEST_ID_HEADER, BodyLimitMiddleware, RequestC
 from app.infrastructure.auth.token_verifier import JwksKeySource, TokenVerifier
 from app.infrastructure.database.engine import build_engine, check_database
 from app.infrastructure.database.session import Database
+from app.infrastructure.integrations.factory import build_connector
 from app.infrastructure.providers.factory import build_chat, build_embeddings
 from app.infrastructure.queue.celery_factory import create_celery
 from app.infrastructure.queue.publisher import CeleryJobPublisher
@@ -25,6 +26,7 @@ from app.modules.chat.assistant import Assistant
 from app.modules.chat.limits import ChatLimits
 from app.modules.documents.upload import DocumentUploader, UploadLimits
 from app.modules.retrieval.search import Searcher
+from app.modules.workflows.limits import WorkflowLimits
 
 _KIB = 1024
 _MIB = 1024 * _KIB
@@ -82,6 +84,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.assistant = Assistant(
         chat=build_chat(settings), searcher=app.state.searcher, limits=app.state.chat_limits
     )
+    app.state.workflow_limits = WorkflowLimits(
+        limiter=limiter, requests_per_minute_per_user=settings.requests_per_minute_per_user
+    )
+    app.state.ticket_connector = build_connector(settings)
     app.state.job_publisher = CeleryJobPublisher(create_celery(settings))
     app.state.readiness_probes = {
         "database": partial(check_database, engine),
