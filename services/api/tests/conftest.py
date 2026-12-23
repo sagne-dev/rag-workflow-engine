@@ -1,0 +1,91 @@
+"""Fixtures for tests that use a real, disposable PostgreSQL database."""
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import URL, Engine, create_engine, make_url, text
+
+from app.core.config import MigrationSettings, Settings, _EnvSettings, get_settings
+from app.infrastructure.database.engine import build_engine
+from app.infrastructure.database.session import Database
+
+API_ROOT = Path(__file__).resolve().parents[1]
+DATABASE_SQL = API_ROOT.parents[1] / "infra/postgres/init/02-database.sql"
+TEST_DATABASE = "rag_engine_test"
+TABLES = ("users", "tenants", "memberships", "invitations", "audit_events")
+
+
+class _AdminSettings(_EnvSettings):
+    postgres_password: str
+
+
+def alembic_config() -> Config:
+    return Config(str(API_ROOT / "alembic.ini"))
+
+
+def _render(url: URL) -> str:
+    return url.render_as_string(hide_password=False)
+
+
+@pytest.fixture(scope="session")
+def owner_url() -> Iterator[URL]:
+    """Recreate the test database, apply every migration, and drop it afterwards."""
+    url = make_url(MigrationSettings().migration_database_url.get_secret_value())
+    admin_url = url.set(
+        username="postgres", password=_AdminSettings().postgres_password, database="postgres"
+    )
+    admin = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+    drop = text(f"DROP DATABASE IF EXISTS {TEST_DATABASE} WITH (FORCE)")
+    with admin.connect() as connection:
+        connection.execute(drop)
+        connection.execute(text(f"CREATE DATABASE {TEST_DATABASE}"))
+
+    setup = create_engine(admin_url.set(database=TEST_DATABASE), isolation_level="AUTOCOMMIT")
+    with setup.connect() as connection:
+        # Straight to the driver: SQLAlchemy would treat `%I` as a parameter.
+        cursor = connection.connection.cursor()
+        cursor.execute(DATABASE_SQL.read_text(encoding="utf-8"))
+        cursor.close()
+    setup.dispose()
+
+    test_url = url.set(database=TEST_DATABASE)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("MIGRATION_DATABASE_URL", _render(test_url))
+        command.upgrade(alembic_config(), "head")
+        yield test_url
+
+    with admin.connect() as connection:
+        connection.execute(drop)
+    admin.dispose()
+
+
+@pytest.fixture(scope="session")
+def test_settings(owner_url: URL) -> Settings:
+    settings = get_settings()
+    runtime = make_url(settings.database_url.get_secret_value()).set(database=TEST_DATABASE)
+    return Settings(**{**settings.model_dump(), "database_url": _render(runtime)})
+
+
+@pytest.fixture(scope="session")
+def _runtime_engine(test_settings: Settings) -> Iterator[Engine]:
+    engine = build_engine(test_settings)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def engine(_runtime_engine: Engine, owner_url: URL) -> Iterator[Engine]:
+    """The runtime (RLS-restricted) engine, with every table emptied afterwards."""
+    yield _runtime_engine
+    owner = create_engine(owner_url)
+    with owner.begin() as connection:
+        connection.execute(text(f"TRUNCATE {', '.join(TABLES)}"))
+    owner.dispose()
+
+
+@pytest.fixture
+def database(engine: Engine) -> Database:
+    return Database(engine)
