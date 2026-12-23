@@ -5,11 +5,15 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from app.core.permissions import Role
-from app.infrastructure.database.session import Database
+from app.infrastructure.database.session import Database, set_tenant_context
 from app.infrastructure.integrations.connector import TicketConnector
+from app.modules.audit import service as audit
 from app.modules.audit.models import AuditEvent
+from app.modules.audit.service import AuditAction
+from app.modules.tenants.repository import lock_tenant
 from tests.api_client import ApiUser, audit_events, error_of
 from tests.workflow_org import FORM, WorkflowOrg, open_workflow_org
 
@@ -157,6 +161,19 @@ def test_only_one_of_several_simultaneous_decisions_counts(org: WorkflowOrg) -> 
         responses = list(pool.map(lambda item: org.step(item[0], run_id, item[1]), decisions))
     assert sorted(response.status_code for response in responses) == [200, *[409] * 5]
     assert len(_run_events(org)) == 2
+
+
+def test_a_locked_organization_does_not_hold_up_audit_events(org: WorkflowOrg) -> None:
+    """Otherwise approving and withdrawing at the same moment block each other."""
+    tenant_id, user_id = UUID(org.tenant_id), UUID(org.owner.id)
+    with org.database.transaction() as deciding, org.database.transaction() as withdrawing:
+        set_tenant_context(deciding, tenant_id)
+        set_tenant_context(withdrawing, tenant_id)
+        lock_tenant(deciding, tenant_id)
+        withdrawing.execute(text("SET LOCAL lock_timeout = '2s'"))
+        audit.record_for(
+            withdrawing, tenant_id, user_id, AuditAction.WORKFLOW_CANCELLED, uuid4(), None
+        )
 
 
 def test_an_unsuitable_form_names_the_field(org: WorkflowOrg) -> None:

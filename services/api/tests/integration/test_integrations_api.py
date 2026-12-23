@@ -1,6 +1,8 @@
 """Connecting a GitHub repository, with a stand-in for GitHub."""
 
 import logging
+import time
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -175,7 +177,11 @@ def test_replacing_a_token(org: WorkflowOrg, github: FakeGitHub) -> None:
     assert error_of(response) == (422, "PROVIDER_NOT_AVAILABLE")
 
 
-def test_attempts_are_limited(org: WorkflowOrg) -> None:
+def test_attempts_are_limited(org: WorkflowOrg, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Limits count per clock minute, and the next one could begin halfway through.
+    now = time.time()
+    clock = SimpleNamespace(time=lambda: now)
+    monkeypatch.setattr("app.infrastructure.queue.rate_limit.time", clock)
     statuses = [_connect(org, token=NEW_TOKEN).status_code for _ in range(11)]
     assert statuses == [422] * 10 + [429]
 

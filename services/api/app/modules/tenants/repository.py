@@ -62,7 +62,11 @@ def get_tenant(session: Session, tenant_id: UUID) -> Tenant:
 
 def lock_tenant(session: Session, tenant_id: UUID) -> None:
     """Serialize membership changes within one tenant until the transaction ends."""
-    session.execute(select(Tenant.id).where(Tenant.id == tenant_id).with_for_update())
+    # `key_share` lets others add rows that refer to the tenant, such as audit events.
+    # Otherwise someone who has locked another row and then adds one could wait for us
+    # while we wait for that row.
+    query = select(Tenant.id).where(Tenant.id == tenant_id)
+    session.execute(query.with_for_update(key_share=True))
 
 
 def get_member(session: Session, *, tenant_id: UUID, user_id: UUID) -> MemberRow | None:
