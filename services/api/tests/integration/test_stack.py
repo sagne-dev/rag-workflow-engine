@@ -10,7 +10,6 @@ from sqlalchemy.exc import ProgrammingError
 from app.core.config import MigrationSettings, get_settings
 from app.infrastructure.database.engine import build_engine
 from app.main import create_app
-from app.workers.celery_app import ping
 
 pytestmark = pytest.mark.integration
 
@@ -70,4 +69,8 @@ def test_pgvector_works_for_runtime_role(runtime: Connection) -> None:
 
 
 def test_worker_round_trip() -> None:
+    # Imported here because the worker module reads settings on import, and pytest
+    # imports this file even when integration tests are deselected.
+    from app.workers.celery_app import ping
+
     assert ping.delay().get(timeout=20) == "pong"
