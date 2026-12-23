@@ -85,20 +85,56 @@ Files must be PDF or UTF-8 text (`.pdf`, `.txt`, `.md`), at most 20 MB and 500 p
 | 429 | `RATE_LIMITED`, with a `Retry-After` header |
 | 503 | `TEMPORARILY_UNAVAILABLE` (limits cannot be checked) |
 
-### Conversations and chat
-- `POST /conversations`
-- `GET /conversations`
-- `GET /conversations/{conversation_id}`
-- `POST /chat/query`
+### Search, questions and conversations
+These also need the `X-Tenant-ID` header. All four roles may use them.
 
-Example chat request:
+- `POST /search` — `query`, and `limit` (1–20, default 8). Returns the best passages with document, file name, and page.
+- `POST /chat/query` — `question`, and optionally `conversation_id` to continue a conversation. Without it, a new one starts. Can take a minute.
+- `GET /conversations` — the caller's own, most recently used first.
+- `GET /conversations/{conversation_id}` — with all messages.
+- `DELETE /conversations/{conversation_id}` — permanent.
+
+A conversation can be seen only by the person who started it. For anyone else, including owners, it does not exist.
+
 ```json
-{"conversation_id":"uuid","question":"What is our leave policy?","top_k":8}
+{
+  "conversation_id": "uuid",
+  "answer": {
+    "id": "uuid",
+    "role": "assistant",
+    "outcome": "answered",
+    "parts": [
+      {
+        "text": "Refunds take 14 days.",
+        "citations": [
+          {"document_id": "uuid", "filename": "policy.pdf", "page_number": 2, "quote": "Refunds are paid within 14 days."}
+        ],
+        "source_deleted": false
+      }
+    ],
+    "created_at": "2026-12-23T10:00:00Z"
+  }
+}
 ```
-Response includes assistant message, validated citations (`document_id`, name, `chunk_id`, page, quote), and usage. If evidence is inadequate, the answer must say so.
 
-### Search
-- `POST /search` with query and limit. Return only authorized tenant-owned chunks.
+| `outcome` | Meaning |
+|---|---|
+| `answered` | Every part has at least one quote, found word for word in the document. |
+| `not_found` | The documents do not contain the answer. `parts` is empty. |
+| `unverified` | The AI gave no answer with real quotes, even when asked again. `parts` is empty. |
+
+`source_deleted` means that a document behind this part has been deleted since. Its quotes are gone; the text of the answer remains.
+
+A question can have 2,000 characters and a conversation 100 questions. A user can ask 10 questions and search 30 times per minute; an organization can ask 500 questions per day (UTC). All but the conversation length are configurable.
+
+| Status | Error codes |
+|---|---|
+| 403 | `TENANT_ACCESS_DENIED` |
+| 404 | `CONVERSATION_NOT_FOUND` |
+| 409 | `CONVERSATION_FULL`, `SOURCE_DELETED` (a cited document was deleted while answering; ask again) |
+| 422 | `VALIDATION_ERROR`, `QUESTION_TOO_LONG` |
+| 429 | `RATE_LIMITED`, with a `Retry-After` header |
+| 503 | `AI_UNAVAILABLE`, `ASSISTANT_BUSY`, `TEMPORARILY_UNAVAILABLE` (limits cannot be checked) |
 
 ### Workflows
 - `GET /workflows`
@@ -132,7 +168,8 @@ Never return credentials in API responses.
 | Upload documents | Yes | Yes | Yes | No |
 | Delete documents | Yes | Yes | Own uploads | No |
 | Reprocess documents | Yes | Yes | No | No |
-| Ask questions | Yes | Yes | Yes | Yes |
+| Search and ask questions | Yes | Yes | Yes | Yes |
+| See or delete conversations | Own | Own | Own | Own |
 | View organization | Yes | Yes | Yes | Yes |
 | Rename organization | Yes | Yes | No | No |
 | View members | Yes | Yes | No | No |

@@ -1,6 +1,6 @@
 """An organization whose documents are indexed without a running worker."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from sqlalchemy import select
@@ -10,6 +10,7 @@ from app.infrastructure.database.session import Database, set_tenant_context
 from app.infrastructure.providers.fake_embeddings import FakeEmbeddings
 from app.infrastructure.storage.local import LocalFileStorage
 from app.modules.ingestion.pipeline import IngestionPipeline
+from app.modules.llm.embeddings import EmbeddingProvider
 from app.modules.usage.models import UsageRecord
 from tests.api_client import ApiUser
 
@@ -20,6 +21,7 @@ class Library:
     settings: Settings
     owner: ApiUser
     tenant_id: str
+    embedder: EmbeddingProvider = field(default_factory=FakeEmbeddings)
 
     def add(self, name: str, content: str | bytes) -> str:
         data = content.encode() if isinstance(content, str) else content
@@ -32,7 +34,7 @@ class Library:
     def process(self, document_id: str) -> None:
         """What the worker would do next with this document."""
         storage = LocalFileStorage(self.settings.local_storage_path)
-        pipeline = IngestionPipeline(self.database, storage, FakeEmbeddings(), max_pdf_pages=9)
+        pipeline = IngestionPipeline(self.database, storage, self.embedder, max_pdf_pages=9)
         pipeline.process(UUID(self.tenant_id), UUID(document_id))
 
     def usage(self) -> list[UsageRecord]:

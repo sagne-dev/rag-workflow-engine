@@ -49,18 +49,16 @@ flowchart TB
 Temporary failures are retried up to five times with growing delays; unreadable files fail at once. Deletion follows the same path and is retried until it succeeds.
 
 ## RAG flow
-1. Authenticate and resolve tenant membership.
-2. Verify conversation access.
-3. Embed query.
-4. Run tenant-filtered vector search and full-text search.
-5. Combine results with RRF.
-6. Apply permissions before model context is assembled.
-7. Mark retrieved text as untrusted reference material.
-8. Generate answer and source chunk IDs.
-9. Validate citations against retrieved chunk IDs.
-10. Persist response and usage.
+1. Check login, membership, conversation ownership, and limits.
+2. For a follow-up, ask the AI to rewrite the question so that it stands alone, using the last three exchanges.
+3. Embed the question.
+4. Rank the organization's passages by meaning and by words, 40 each, and combine both rankings with RRF: `score(d) = sum(1 / (60 + rank_i(d)))`.
+5. Send the best eight to the AI, labelled `S1` to `S8`, as untrusted reference material.
+6. The AI replies in a fixed structure: statements, each with labels and exact quotes.
+7. Check that every label was sent and every quote occurs in its passage. If not, ask once more, then give up.
+8. Check membership again and save question, answer, quotes, and usage in one transaction.
 
-RRF example: `score(d) = sum(1 / (k + rank_i(d)))`. Tune `k` using evaluation data.
+No database connection is held while waiting for the AI. If no passage is found, the AI is not asked.
 
 ## Workflow flow
 Intent or UI selection -> allowlisted workflow -> typed schema validation -> authorization -> approval if required -> provider adapter -> idempotency and audit -> result.

@@ -3,7 +3,7 @@
 ## Running database tests
 Tests marked `integration` need the containers and use a disposable `rag_engine_test` database, never the development one. Set `TEST_DATABASE_SUFFIX` to give each pytest process its own when running several at once.
 
-Ingestion tests run the worker's pipeline directly, so failures such as a crashed worker or a deletion during processing can be timed exactly. AI providers are replaced by the local fake one; tests never call OpenAI.
+Ingestion tests run the worker's pipeline directly, so failures such as a crashed worker or a deletion during processing can be timed exactly. AI providers are replaced by local fake ones or by replies scripted in the test, which can also delete a document or remove a member while the AI is "thinking". Tests never call a real provider.
 
 ## Unit tests
 Chunking, normalization, content hashing, RRF ranking, authorization decisions, workflow transitions, usage calculations, and citation validation.
@@ -34,7 +34,14 @@ FastAPI + PostgreSQL, RLS using the runtime DB role, Alembic migrations, Redis/C
 - Secret leakage in logs/API.
 
 ## RAG evaluation
-Maintain versioned golden questions with expected relevant chunk IDs, answer facts, required citations, and expected abstention cases. Track Recall@k, MRR/nDCG, answer correctness, faithfulness, citation precision, abstention, latency, and estimated cost. Do not rely only on an LLM judge.
+`services/api/tests/evaluation` holds 31 questions about the documents of a made-up company, six of which the documents do not answer. Twenty nearly identical office guides make search work for its result. One document tries to give the AI orders, and two questions are follow-ups.
+
+- `test_search_quality.py` runs with the other tests. It checks that search finds the right documents, using only the local stand-ins. It says nothing about answer quality.
+- `uv run pytest -s tests/evaluation/measure_answers.py` grades the providers set in `.env`: expected facts, cited documents, admitting not to know, ignoring hostile text, seconds, and tokens. The target is 90 percent. It costs money and never runs by itself. Repeat it after changing a model, the instructions, or search.
+
+The grading compares fixed facts and does not use a second AI as judge. The questions are few and simple, so a good result does not prove quality on real documents.
+
+`uv run pytest -s tests/performance/measure_search.py` measures search speed with 50,000 passages. It takes about a minute.
 
 ## CI
 Run backend format/lint/type checks/tests, frontend lint/type/tests/build, migration validation, and security-focused tests. Report actual commands and results; never claim tests passed unless they ran.

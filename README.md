@@ -3,7 +3,7 @@
 Secure organizational knowledge retrieval, grounded AI answers with citations, and controlled workflow automation.
 
 ## Status
-Phases 1 to 3 are complete. The API verifies logins and manages organizations, members, roles, invitations, and an audit log. It accepts PDF and text files, which background workers split into chunks and embed. Each organization is isolated in the API and in the database. Documents cannot be searched or asked about yet (Phase 4), the web app is still a shell without a sign-in page (Phase 5), and there are no workflows (Phase 6).
+Phases 1 to 4 are complete. The API verifies logins and manages organizations, members, roles, invitations, and an audit log. It accepts PDF and text files, which background workers split into chunks and embed. Members can search the documents and ask questions; every statement of an answer comes with an exact quote that the server has found in the document. Conversations are private to the person who started them. Each organization is isolated in the API and in the database. The web app is still a shell without a sign-in page (Phase 5), and there are no workflows (Phase 6).
 
 ## Requirements
 - Docker Desktop (with WSL 2 on Windows)
@@ -68,8 +68,26 @@ The document's `status` becomes `indexed` or `failed` within moments:
 curl.exe -H "Authorization: Bearer $token" -H "X-Tenant-ID: $tenant" http://127.0.0.1:8000/api/v1/documents
 ```
 
-### Use real embeddings
-By default a local stand-in creates embeddings that match only shared words. To use OpenAI, set `EMBEDDING_PROVIDER=openai` and `OPENAI_API_KEY` in `.env` and repeat the `docker compose up` command. Document text is then sent to OpenAI, and you pay for it. Reprocess existing documents afterwards: embeddings of different models cannot be compared.
+Ask a question about it. Add `conversation_id` from the response to the next request to ask a follow-up:
+
+```powershell
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/chat/query -Headers @{ Authorization = "Bearer $token"; "X-Tenant-ID" = $tenant } -ContentType "application/json" -Body '{"question":"Which web framework is used?"}' | ConvertTo-Json -Depth 8
+```
+
+### Use real AI
+By default local stand-ins replace the AI: search matches only shared words, and an "answer" is just the best matching sentence. For real ones, edit `.env` and repeat the `docker compose up` command:
+
+- **Search by meaning:** `EMBEDDING_PROVIDER=openai` and `OPENAI_API_KEY`. All document text is sent to OpenAI. Reprocess existing documents afterwards: embeddings of different models cannot be compared.
+- **Written answers:** `CHAT_PROVIDER=openai`, or `CHAT_PROVIDER=anthropic` with `ANTHROPIC_API_KEY` and `CHAT_MODEL`. Each question, the recent part of its conversation, and up to eight passages are sent to that company.
+
+You pay the provider for both.
+
+### Measure answer quality
+With both providers set in `.env`, this asks 31 questions about a made-up company and grades the answers. It costs money, usually well under one dollar. From `services/api`:
+
+```powershell
+uv run pytest -s tests/evaluation/measure_answers.py
+```
 
 ## Checks
 Backend, from `services/api`:

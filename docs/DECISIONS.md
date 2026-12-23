@@ -56,7 +56,22 @@
 **Status:** Accepted, implemented in Phase 3. `pypdf` runs in a short-lived process with limits and an empty environment, so a hostile PDF cannot exhaust a worker or read its secrets from the environment. Stronger isolation, such as a container without network access, is left for production hardening.
 
 ## ADR-019 — Embeddings
-**Status:** Accepted, implemented in Phase 3. OpenAI `text-embedding-3-small` with 1,536 dimensions, behind an interface. Each chunk records its model, because vectors of different models cannot be compared. A local fake provider serves development and tests and is refused in production. The search index is chosen in Phase 4, with real queries to measure.
+**Status:** Accepted, implemented in Phase 3. OpenAI `text-embedding-3-small` with 1,536 dimensions, behind an interface. Each chunk records its model, because vectors of different models cannot be compared. A local fake provider serves development and tests and is refused in production. ADR-021 covers searching them.
 
 ## ADR-020 — Permanent deletion
 **Status:** Accepted, implemented in Phase 3. Deleting hides a document at once and then erases it; there is no archive or undo. The audit log keeps the document's ID but not its name.
+
+## ADR-021 — Search without an index
+**Status:** Accepted, implemented in Phase 4. Search combines meaning (vectors) and words (PostgreSQL full text, `simple` configuration, so it works the same in every language) and reads all passages of one organization. Measured with 50,000 passages: 0.6 seconds by meaning and 1.0 by words. A vector index would have to filter by tenant afterwards and could miss results. A GIN index would never be used, because PostgreSQL will not run `@@` before a row-level security check. Revisit if an organization grows well beyond that size.
+
+## ADR-022 — Rare words count more
+**Status:** Accepted, implemented in Phase 4. `ts_rank` ignores how common a word is, so filler words would win. Passages are ranked by the summed rarity of the question's words they contain, using at most its 16 longest words.
+
+## ADR-023 — Chat providers
+**Status:** Accepted, implemented in Phase 4. OpenAI and Anthropic behind one interface that asks for a fixed JSON structure and offers no tools. `gpt-6.1-terra` is the default for OpenAI; for Anthropic the model must be chosen. A failed provider is reported, never silently replaced by the other, because that would send data to a company nobody chose. A local fake serves development and is refused in production.
+
+## ADR-024 — Only verified quotes
+**Status:** Accepted, implemented in Phase 4. The server searches each quote in the passage it names, ignoring only differences in spacing and typographic quotes or dashes, and saves the document's own characters. One wrong quote rejects the whole answer, because leaving out a statement could change the meaning of the rest.
+
+## ADR-025 — Conversations
+**Status:** Accepted, implemented in Phase 4. Private to the creator, enforced by row-level security on both tenant and user. A question is saved together with its answer, so an outage leaves nothing half-finished. Citations point to the document and page, not the passage, because reprocessing replaces passages. They disappear with their document.

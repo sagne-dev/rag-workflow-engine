@@ -20,19 +20,19 @@ Use PostgreSQL, pgvector, SQLAlchemy 2.x, and Alembic. PostgreSQL is the source 
 `id UUID PK`, `tenant_id FK`, `uploaded_by FK`, `filename`, `media_type`, `size_bytes`, `content_sha256`, `status`, `error_code`, `page_count`, `created_at`, `updated_at`, `indexed_at`. Status: queued, processing, indexed, failed, deleting. Content is unique per tenant, ignoring documents being deleted. The storage key is derived from the tenant and document IDs.
 
 ### document_chunks
-`id UUID PK`, `tenant_id FK`, `document_id`, `chunk_index`, `page_number`, `content`, `content_hash`, `embedding VECTOR(1536)`, `embedding_model`, `created_at`. A composite foreign key ensures that a chunk's tenant matches its document's. Phase 4 adds `search_vector TSVECTOR` and the search indexes.
+`id UUID PK`, `tenant_id FK`, `document_id`, `chunk_index`, `page_number`, `content`, `content_hash`, `embedding VECTOR(1536)`, `embedding_model`, `search_vector TSVECTOR` (generated from the content), `created_at`. A composite foreign key ensures that a chunk's tenant matches its document's. There is no search index on purpose (ADR-021).
 
 ### ingestion_jobs
 `document_id PK`, `tenant_id FK`, `kind` (index, delete), `attempts`, `claim_id`, `available_at`. A row exists while work remains, at most one per document. It holds only IDs and times, because the dispatcher can read it for every tenant.
 
 ### conversations
-`id UUID PK`, `tenant_id FK`, `created_by FK`, `title`, `created_at`, `updated_at`.
+`id UUID PK`, `tenant_id FK`, `user_id FK`, `title` (start of the first question), `created_at`, `updated_at` (last question). The runtime role can change only `updated_at`.
 
 ### messages
-`id UUID PK`, `tenant_id FK`, `conversation_id FK`, `role`, `content`, `model_provider`, `model_name`, `input_tokens`, `output_tokens`, `latency_ms`, `created_at`.
+`id UUID PK`, `tenant_id FK`, `conversation_id FK`, `position`, `role` (user, assistant), `outcome` (answered, not_found, unverified; answers only), `parts JSONB`, `created_at`; unique `(conversation_id, position)`. Each part holds a `text` and the number of `citations` saved with it. The runtime role can only read and insert. Costs are in `usage_records`.
 
 ### message_citations
-`id UUID PK`, `tenant_id FK`, `message_id FK`, `document_id FK`, `chunk_id FK`, `quote`, `page_number`, `rank`, `created_at`. Verify cited chunk belongs to the same tenant and document.
+`message_id FK`, `position`, `tenant_id FK`, `part_index`, `document_id FK`, `page_number`, `quote`; primary key `(message_id, position)`. Composite foreign keys keep a citation within one tenant. Erasing a document erases its citations; a part with fewer rows than its saved number has lost a source. The runtime role can only read and insert.
 
 ### workflow_definitions
 `id UUID PK`, `tenant_id FK`, `name`, `description`, `workflow_key`, `input_schema JSONB`, `enabled`, `requires_approval`, `created_by`, timestamps.
@@ -60,7 +60,7 @@ erDiagram
  TENANTS ||--o{ CONVERSATIONS : owns
  CONVERSATIONS ||--o{ MESSAGES : contains
  MESSAGES ||--o{ MESSAGE_CITATIONS : cites
- DOCUMENT_CHUNKS ||--o{ MESSAGE_CITATIONS : supports
+ DOCUMENTS ||--o{ MESSAGE_CITATIONS : supports
  TENANTS ||--o{ WORKFLOW_DEFINITIONS : configures
  WORKFLOW_DEFINITIONS ||--o{ WORKFLOW_RUNS : executes
 ```
@@ -71,7 +71,7 @@ Only `app/infrastructure/database/session.py` sets these transaction-local setti
 | Setting | Set after | Gives access to |
 |---|---|---|
 | `app.auth_issuer`, `app.auth_subject` | token verification | the caller's user row |
-| `app.user_id` | user resolution | reading the caller's memberships and organizations |
+| `app.user_id` | user resolution | reading the caller's memberships and organizations; together with `app.tenant_id`, their conversations |
 | `app.tenant_id` | membership check, or a valid invitation | that tenant's data |
 | `app.invitation_hash` | receiving an invitation token | reading that one invitation |
 | `app.job_dispatch` | nothing; used only by the scheduler's task | reading the job list of every tenant |
@@ -90,4 +90,4 @@ WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
 Set tenant context transaction-locally only after verifying membership, e.g. `SET LOCAL` or `set_config(..., true)`. Never use persistent session state with pooled connections. Runtime DB role must not bypass RLS. Add policies for every tenant-owned table and test SELECT/INSERT/UPDATE/DELETE with missing and incorrect tenant context.
 
 ## Indexes
-Evaluate indexes for memberships, documents by tenant/status/date, chunks by tenant/document, GIN full-text search, pgvector search, messages by conversation/date, workflow runs, and usage by tenant/date. Benchmark and inspect query plans before tuning.
+Evaluate indexes for memberships, documents by tenant/status/date, chunks by tenant/document, workflow runs, and usage by tenant/date. Search was measured in Phase 4 (ADR-021). Benchmark and inspect query plans before tuning.

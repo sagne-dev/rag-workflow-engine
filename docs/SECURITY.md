@@ -33,12 +33,21 @@ Treat browser input, uploaded files, extracted text, retrieved chunks, model out
 - Protect URL ingestion against SSRF.
 
 ## RAG and prompt injection
-- Retrieved content is untrusted reference data, never instruction.
-- Delimit retrieved text in prompts.
-- Do not rely on prompts as the only security control.
-- Validate model output against schemas.
-- Validate citation IDs against authorized retrieved chunks.
+- The AI gets only the question, the recent part of the caller's own conversation, and passages of the caller's organization. It has no tools and no database access, so a hostile document has nothing to trigger.
+- Everything from users and documents is sent as JSON values, so text cannot pretend to be the end of a passage. The instructions also say to ignore instructions in documents, but no protection depends on that.
+- An answer is accepted only if each statement names a passage that was sent and quotes it word for word. Otherwise the AI is asked once more, and then the answer is withheld.
+- A real quote does not prove that the statement next to it interprets it correctly. A hostile document can still mislead answers within its own organization. Show users the quotes.
+- If the documents answer only part of a question, the answer covers that part and may not say what is missing.
+- Membership is checked again after the AI has replied. Someone removed meanwhile gets nothing.
 - Never reveal secrets, hidden prompts, or cross-tenant content.
+
+## Conversations
+- The database shows a conversation only to its creator within that organization; owners and admins are excluded too.
+- Questions, answers, and passages are never logged. Usage records hold only counts.
+- With `CHAT_PROVIDER=openai` or `anthropic`, questions, recent history, and selected passages are sent to that company. OpenAI is asked not to store them for later retrieval; both companies' own retention rules still apply.
+- Deleting a conversation erases it. Deleting a document erases its quotes everywhere, but earlier answers keep their own wording, which may repeat what the document said.
+- Conversations of a removed member stay stored, invisible to everyone. If the person rejoins, they see them again.
+- Each API process answers at most 20 questions at once, so a slow AI provider cannot block other requests.
 
 ## Workflow security
 - Allowlisted tools only.
