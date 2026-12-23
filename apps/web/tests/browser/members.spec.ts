@@ -32,7 +32,7 @@ test("each role sees and may do only its part", async ({ browser }) => {
   await expect(alice.getByRole("heading", { name: "Open invitations" })).toBeVisible();
 
   await bob.goto(link);
-  expect(bob.url()).not.toContain("#"); // The secret does not stay in the address bar.
+  await expect(bob).not.toHaveURL(/#/); // The secret does not stay in the address bar.
   await bob.getByRole("button", { name: "Accept invitation" }).click();
   await expect(bob).toHaveURL(`${address}/chat`);
 
