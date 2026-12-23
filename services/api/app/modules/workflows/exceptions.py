@@ -7,14 +7,6 @@ from pydantic import ValidationError
 from app.core.errors import AppError, validation_details
 
 
-class ActionNotFoundError(AppError):
-    status_code = HTTPStatus.NOT_FOUND
-    code = "ACTION_NOT_FOUND"
-
-    def __init__(self) -> None:
-        super().__init__("There is no action with this name.")
-
-
 class ActionOffError(AppError):
     status_code = HTTPStatus.CONFLICT
     code = "ACTION_OFF"

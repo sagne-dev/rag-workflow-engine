@@ -136,28 +136,68 @@ A question can have 2,000 characters and a conversation 100 questions. A user ca
 | 429 | `RATE_LIMITED`, with a `Retry-After` header |
 | 503 | `AI_UNAVAILABLE`, `ASSISTANT_BUSY`, `TEMPORARILY_UNAVAILABLE` (limits cannot be checked) |
 
-### Workflows
-- `GET /workflows`
-- `POST /workflows` (admin)
-- `POST /workflows/{workflow_id}/runs`
-- `GET /workflow-runs/{run_id}`
-- `POST /workflow-runs/{run_id}/approve`
-- `POST /workflow-runs/{run_id}/cancel`
+### Requests
+These also need the `X-Tenant-ID` header. Viewers may not use them. An action is something that can be requested; the list is part of the application. So far there is `report_problem`, with `title` (3–120 characters, one line), `description` (up to 5,000), and `priority` (`low`, `normal`, `high`).
 
-Workflow run request:
+- `GET /workflows` — every action with its destination and approval settings. Without a destination, it is off.
+- `PATCH /workflows/{action}` — `integration_id` (null switches it off), and for owners only `approval_required` and `admins_can_approve`. Doing without approval is possible only while the organization has a single member.
+- `POST /workflows/{action}/draft` — `text`. AI fills in the form and returns it as `input`. Nothing is requested or saved. Counts as a question and can take a minute.
+- `POST /workflow-runs` — request an action. Returns `202`.
+- `GET /workflow-runs` — `view=mine` (default), `all` (owners and admins), or `to_decide` (what the caller can approve or reject).
+- `GET /workflow-runs/{run_id}` — with the exact text, the destination, and in `allowed` what the caller may do with it now. Only the person who asked, owners, and admins see it.
+- `POST /workflow-runs/{run_id}/approve` and `/reject` — other people's requests only.
+- `POST /workflow-runs/{run_id}/cancel` — one's own, while it waits.
+- `POST /workflow-runs/{run_id}/check` — owners and admins, for an `unclear` request: look for the ticket again and create it if it is missing.
+
 ```json
-{"idempotency_key":"unique-client-key","input":{"subject":"Damaged product","description":"Item arrived damaged"}}
+{
+  "action": "report_problem",
+  "idempotency_key": "uuid made once for each form",
+  "input": {"title": "Damaged product", "description": "It arrived damaged.", "priority": "normal"}
+}
 ```
 
+Sending the same key and content again returns the same request. A user can make 10 requests per minute (configurable).
+
+`status` is `waiting`, `queued`, `running`, `succeeded`, `failed`, `unclear` (it may or may not have arrived), `rejected`, `cancelled`, or `expired` (nobody decided within seven days). After `failed` or `unclear`, `error_code` gives the reason:
+
+| Code | Meaning |
+|---|---|
+| `NO_ANSWER` | GitHub gave no usable answer in six attempts. |
+| `REQUESTER_NOT_ALLOWED` | The person asking has left or may no longer make requests. |
+| `DESTINATION_CHANGED` | The action leads somewhere else now, or its connection was removed. |
+| `CONNECTION_REMOVED` | The connection was removed before the ticket could be looked for. |
+| `TICKET_REFUSED` | GitHub refused the ticket. |
+| `TOKEN_UNREADABLE` | The encryption key has changed. Enter the token again. |
+| those under Integrations | The token or the repository has a problem. |
+
+| Status | Error codes |
+|---|---|
+| 403 | `TENANT_ACCESS_DENIED`, `PERMISSION_DENIED`, `OWN_REQUEST` (someone else has to decide) |
+| 404 | `RUN_NOT_FOUND`, `INTEGRATION_NOT_FOUND` |
+| 409 | `ACTION_OFF`, `APPROVAL_NEEDED`, `DESTINATION_CHANGED`, `IDEMPOTENCY_KEY_REUSED`, `RUN_STATUS_CHANGED` |
+| 422 | `VALIDATION_ERROR`; for drafts `QUESTION_TOO_LONG` and `DRAFT_NOT_POSSIBLE` |
+| 429 | `RATE_LIMITED`, with a `Retry-After` header |
+| 503 | `TEMPORARILY_UNAVAILABLE`; for drafts also `AI_UNAVAILABLE` and `ASSISTANT_BUSY` |
+
 ### Integrations
-- `GET /integrations`
-- `POST /integrations`
-- `POST /integrations/{integration_id}/test`
-- `DELETE /integrations/{integration_id}`
+Connections to other systems, for owners and admins, with the `X-Tenant-ID` header. No response ever contains a token.
 
-Never return credentials in API responses.
+- `GET /integrations` — and in `available_providers`, what can be connected on this installation. An organization can have 20 connections.
+- `POST /integrations` — `{"provider": "github", "repository": "owner/name", "token": "github_pat_…"}`, or `{"provider": "fake"}` for practice. GitHub is asked first whether the token works.
+- `PUT /integrations/{integration_id}/token` — replace an expired token.
+- `DELETE /integrations/{integration_id}` — also switches off the actions that used it.
 
-### Usage
+| Status | Error codes |
+|---|---|
+| 403 | `TENANT_ACCESS_DENIED`, `PERMISSION_DENIED` |
+| 404 | `INTEGRATION_NOT_FOUND` |
+| 409 | `INTEGRATION_EXISTS`, `INTEGRATION_LIMIT_REACHED` |
+| 422 | `VALIDATION_ERROR`, `PROVIDER_NOT_AVAILABLE`, `TOKEN_REFUSED`, `TOKEN_NOT_ALLOWED`, `REPOSITORY_NOT_FOUND`, `REPOSITORY_PUBLIC`, `REPOSITORY_MOVED`, `REPOSITORY_ARCHIVED`, `ISSUES_OFF` |
+| 429 | `RATE_LIMITED` (10 attempts per minute), with a `Retry-After` header |
+| 503 | `PROVIDER_NO_ANSWER`, `TEMPORARILY_UNAVAILABLE` |
+
+### Usage (planned: Phase 7)
 - `GET /usage/summary`
 - `GET /usage/events`
 
@@ -176,9 +216,11 @@ Never return credentials in API responses.
 | Manage members and viewers | Yes | Yes | No | No |
 | Manage admins and owners | Yes | No | No | No |
 | Leave organization | Yes, unless last owner | Yes | Yes | Yes |
-| Configure integrations | Yes | Yes | No | No |
-| Configure workflows | Yes | Yes | No | No |
-| Approve sensitive actions | Yes | Configurable | No | No |
+| Make requests, see own | Yes | Yes | Yes | No |
+| See all requests | Yes | Yes | No | No |
+| Approve or reject others' requests | Yes | If an owner allows it | No | No |
+| Manage connections, choose where actions lead | Yes | Yes | No | No |
+| Decide whether approval is needed and whether admins approve | Yes | No | No | No |
 | View usage | Yes | Yes | No | No |
 
 Enforce all permissions in backend services, not only by hiding UI controls.

@@ -84,3 +84,18 @@
 
 ## ADR-028 — The API says what a role may do
 **Status:** Accepted, implemented in Phase 5. Responses about an organization include the caller's permissions and manageable roles. The web app hides what is not allowed without a second copy of the role matrix.
+
+## ADR-029 — Actions are code
+**Status:** Accepted, implemented in Phase 6. An action is a form, a function that turns it into a ticket, and nothing else. Organizations choose only its connection and approval. A workflow builder would need far more protection and nobody has asked for one.
+
+## ADR-030 — Look before sending again
+**Status:** Accepted, implemented in Phase 6. GitHub offers no way to recognize a repeated request. The time of sending is saved first, each ticket carries the request's ID in a hidden comment, and an attempt that finds such a time waits a minute and looks for the ticket before creating one. If no answer can be had, the request is called `unclear` instead of guessing. This makes a second ticket very unlikely, not impossible.
+
+## ADR-031 — GitHub Issues with a token for each repository
+**Status:** Accepted, implemented in Phase 6. An organization enters a fine-grained token for one private repository. A GitHub App would avoid long-lived tokens but needs a public address for its setup, so it can be considered with hosting.
+
+## ADR-032 — Encrypted tokens in the database
+**Status:** Accepted, implemented in Phase 6. The key stays in the environment, so a copy of the database alone reveals no token. Changing the key makes stored tokens unreadable; they are entered again. A secret manager follows with hosting in Phase 7.
+
+## ADR-033 — AI fills in forms only
+**Status:** Accepted, implemented in Phase 6. The AI has no tools, sees only the person's description, and returns a filled-in form that passes the same checks as any other. Because a person sends it and another approves it, a misleading text can at worst produce a bad draft.

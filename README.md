@@ -3,7 +3,7 @@
 Secure organizational knowledge retrieval, grounded AI answers with citations, and controlled workflow automation.
 
 ## Status
-Phases 1 to 5 are complete: people can use the platform in the browser. The API verifies logins and manages organizations, members, roles, invitations, and an audit log. It accepts PDF and text files, which background workers split into chunks and embed. Members can search the documents and ask questions; every statement of an answer comes with an exact quote that the server has found in the document. Conversations are private to the person who started them. Each organization is isolated in the API and in the database. In the web app people sign in, upload and manage documents, ask questions and check the quotes, and invite and manage members. It runs only on your own computer so far (hosting is Phase 7), and there are no workflows (Phase 6).
+Phases 1 to 6 are complete: people can use the platform in the browser. The API verifies logins and manages organizations, members, roles, invitations, and an audit log. It accepts PDF and text files, which background workers split into chunks and embed. Members can search the documents and ask questions; every statement of an answer comes with an exact quote that the server has found in the document. Conversations are private to the person who started them. Each organization is isolated in the API and in the database. In the web app people sign in, upload and manage documents, ask questions and check the quotes, and invite and manage members. They can also report a problem: after someone else has approved the request, a worker creates an issue in a private GitHub repository. It runs only on your own computer so far (hosting is Phase 7).
 
 ## Requirements
 - Docker Desktop (with WSL 2 on Windows)
@@ -21,7 +21,7 @@ Copy-Item .env.example .env
 
 If you already have a `.env`, add the `AUTH_*` and `KEYCLOAK_*` lines from `.env.example` to it instead.
 
-Create the web app's settings. This writes random secrets to `apps/web/.env.local` and, if it is missing, `WEB_CLIENT_SECRET` to `.env`; it never overwrites anything:
+Create the remaining secrets. This writes random ones to `apps/web/.env.local` and, if they are missing, `WEB_CLIENT_SECRET` and `INTEGRATION_ENCRYPTION_KEY` to `.env`; it never overwrites anything:
 
 ```powershell
 npm --prefix apps/web run setup
@@ -84,11 +84,22 @@ Ask a question about it. Add `conversation_id` from the response to the next req
 Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/chat/query -Headers @{ Authorization = "Bearer $token"; "X-Tenant-ID" = $tenant } -ContentType "application/json" -Body '{"question":"Which web framework is used?"}' | ConvertTo-Json -Depth 8
 ```
 
+### Send requests to GitHub
+An organization starts without connections, so nothing can be sent. Under **Settings**, an owner or admin can add a practice connection, which only pretends to create tickets, or a real one:
+
+1. In GitHub, choose a **private** repository with issues switched on. Public ones are refused.
+2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for this one repository, with the repository permission **Issues: Read and write**.
+3. Enter the repository and the token under **Settings**, and choose the connection for the action "Report a problem".
+
+Nobody can approve their own request. To try it alone, either invite a second test user, or as the only member switch approval off under **Settings**. Whether a token may also write shows only when the first request is sent.
+
+Tokens are stored encrypted with `INTEGRATION_ENCRYPTION_KEY` from `.env`. If that key is lost or changed, every token must be entered again. If GitHub is not offered, the key is missing: run the setup command and then `docker compose up` again.
+
 ### Use real AI
 By default local stand-ins replace the AI: search matches only shared words, and an "answer" is just the best matching sentence. For real ones, edit `.env` and repeat the `docker compose up` command:
 
 - **Search by meaning:** `EMBEDDING_PROVIDER=openai` and `OPENAI_API_KEY`. All document text is sent to OpenAI. Reprocess existing documents afterwards: embeddings of different models cannot be compared.
-- **Written answers:** `CHAT_PROVIDER=openai`, or `CHAT_PROVIDER=anthropic` with `ANTHROPIC_API_KEY` and `CHAT_MODEL`. Each question, the recent part of its conversation, and up to eight passages are sent to that company.
+- **Written answers:** `CHAT_PROVIDER=openai`, or `CHAT_PROVIDER=anthropic` with `ANTHROPIC_API_KEY` and `CHAT_MODEL`. Each question, the recent part of its conversation, and up to eight passages are sent to that company. When someone lets AI fill in a request form, their description is sent too.
 
 You pay the provider for both.
 
@@ -126,7 +137,7 @@ uv run pytest -m integration
 
 Web, from `apps/web`: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 
-With the containers running and the web app built, `npm run test:browser` uses it as a person would, in about three minutes. Windows' own Edge is used; elsewhere run `npx playwright install chromium` first. It leaves organizations with addresses starting with `browser-` in the local database.
+With the containers running and the web app built, `npm run test:browser` uses it as a person would, in about five minutes. Windows' own Edge is used; elsewhere run `npx playwright install chromium` first. It leaves organizations with addresses starting with `browser-` in the local database.
 
 ## Layout
 - `apps/web` — Next.js web app

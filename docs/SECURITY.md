@@ -60,15 +60,26 @@ Treat browser input, uploaded files, extracted text, retrieved chunks, model out
 - Conversations of a removed member stay stored, invisible to everyone. If the person rejoins, they see them again.
 - Each API process answers at most 20 questions at once, so a slow AI provider cannot block other requests.
 
-## Workflow security
-- Allowlisted tools only.
-- Strict input schemas.
-- Server-side permission checks.
-- Explicit confirmation/approval for sensitive actions.
-- Idempotency keys and audit records.
-- Timeouts and bounded retries.
-- No arbitrary model-generated SQL, shell, Python, or code execution.
-- Integration credentials use least privilege and secret-manager references.
+## Requests to other systems
+- Actions exist only in code, each with a strict form. Neither the API, a document, nor AI can add or change one.
+- AI can only fill in a form, from the person's own description; it sees no documents. A person checks and sends it.
+- Nobody approves their own request. The API and a database constraint both refuse it.
+- Text and destination are fixed when the request is made, so what is sent is what was approved. If the action leads elsewhere by then, the request fails.
+- Right before sending, the worker checks again that the person asking is still a member who may ask.
+- Only an owner who is the organization's single member can do without approval. It is needed again as soon as somebody joins.
+- Owners decide whether admins may approve. With one owner and no such admin, nobody can approve that owner's requests.
+- Tickets contain what people wrote. They leave the platform, and everyone with access to the repository can read them. Public repositories are refused, also right before sending.
+- `@names` in a ticket are changed so that they notify nobody.
+- Repeated or interrupted sending leads to one ticket, except in the rare case described in the system design.
+- Requests, decisions, results, and changed settings are audited, without the text. Requests are not deleted automatically.
+
+## Connections and tokens
+- Only fine-grained GitHub tokens are accepted, because older ones open all of a person's repositories. Give the token one repository and only the permission for issues.
+- Tokens are encrypted with AES-256-GCM and bound to their organization and connection, so a copied value is useless elsewhere. The key is in the environment, not the database.
+- API and worker both have the key: someone who controls either can read the tokens. A separate secret manager comes with hosting in Phase 7.
+- No response, log line, or error contains a token.
+- Only `https://api.github.com` is called. Redirects are not followed, and no address comes from users. Links to tickets must lead to `https://github.com`.
+- Removing a connection erases its token here, but it stays valid at GitHub: revoke it there as well.
 
 ## Privacy and operations
 - Minimize PII.

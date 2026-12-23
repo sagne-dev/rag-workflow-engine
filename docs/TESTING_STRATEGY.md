@@ -5,6 +5,8 @@ Tests marked `integration` need the containers and use a disposable `rag_engine_
 
 Ingestion tests run the worker's pipeline directly, so failures such as a crashed worker or a deletion during processing can be timed exactly. AI providers are replaced by local fake ones or by replies scripted in the test, which can also delete a document or remove a member while the AI is "thinking". Tests never call a real provider.
 
+GitHub is replaced by an imitation inside the tests, which can refuse, ask to wait, or lose the connection before or after creating an issue. Tests never contact GitHub, so whether an issue is really created has to be tried by hand with a private repository.
+
 ## Unit tests
 Chunking, normalization, content hashing, RRF ranking, authorization decisions, workflow transitions, usage calculations, and citation validation.
 
@@ -12,7 +14,7 @@ Chunking, normalization, content hashing, RRF ranking, authorization decisions, 
 FastAPI + PostgreSQL, RLS using the runtime DB role, Alembic migrations, Redis/Celery, storage adapter, and deterministic fake AI providers.
 
 ## Browser tests
-`apps/web/tests/browser` drives the built web app in a real browser against the containers. Each test creates its own organization. They cover signing in and out, ended sessions, uploading (including files over 10 MB), asking and checking quotes, invitations, what each role sees and may do, isolation between organizations, requests from other websites, and the content policy.
+`apps/web/tests/browser` drives the built web app in a real browser against the containers. Each test creates its own organization. They cover signing in and out, ended sessions, uploading (including files over 10 MB), asking and checking quotes, invitations, what each role sees and may do, requests from asking to the finished practice ticket, AI form filling, isolation between organizations, requests from other websites, and the content policy.
 
 Every page is also scanned with axe on a phone and a desktop size, and for contrast in both color schemes; pictures of them end up in `apps/web/.playwright/results`. Such scans find only some accessibility problems. No test with a screen reader has been done.
 

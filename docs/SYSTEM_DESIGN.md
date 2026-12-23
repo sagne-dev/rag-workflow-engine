@@ -18,12 +18,13 @@ flowchart TB
  C --> F[Private file storage]
  C --> DB
  A --> WF[Workflow engine]
- WF --> X[Allowlisted integration adapters]
+ WF --> Q
+ C --> X[GitHub Issues]
  A --> O[Logs, metrics, traces, audit]
 ```
 
 ## Components
-- Web: sign-in and sessions, organizations, documents, chat with citations, members, settings. Workflow and usage pages follow with those phases.
+- Web: sign-in and sessions, organizations, documents, chat with citations, requests, members, settings. Usage pages follow in Phase 7.
 - API: authentication, tenant membership, validation, authorization, orchestration.
 - Identity: users, tenants, memberships, roles, invitations.
 - Documents: upload, metadata, lifecycle, storage references.
@@ -31,8 +32,8 @@ flowchart TB
 - Retrieval: vector search, full-text search, RRF, permission filtering.
 - Chat: conversation, answer generation, citation validation.
 - LLM adapters: provider interface, timeout, retry, fallback, usage capture.
-- Workflow engine: allowlisted workflow registry, approval, execution, idempotency.
-- Integrations: specific external provider adapters.
+- Workflows: actions defined in code, requests, approval, execution, AI form filling.
+- Integrations: connections, encrypted tokens, and one adapter for each ticket system.
 - Workers: long-running ingestion and workflow tasks.
 - Observability: request IDs, logs, traces, metrics, audit.
 
@@ -67,9 +68,35 @@ Temporary failures are retried up to five times with growing delays; unreadable 
 No database connection is held while waiting for the AI. If no passage is found, the AI is not asked.
 
 ## Workflow flow
-Intent or UI selection -> allowlisted workflow -> typed schema validation -> authorization -> approval if required -> provider adapter -> idempotency and audit -> result.
+An action is code with a strict form; so far there is one, "Report a problem". An organization only chooses which connection it uses and who approves.
 
-The model can suggest an action but cannot authorize it.
+1. Check login, membership, role, limits, and the form. The same key returns the earlier request.
+2. Save the request with the exact text and destination, neither of which can change afterwards.
+3. Wait up to seven days for someone else to approve or reject it.
+4. A worker claims the job, as for documents.
+5. Wait for the connection's turn: one ticket per second, longer if GitHub asks for it.
+6. Check again that the person asking is still allowed to and that the destination is unchanged. Save the time of sending.
+7. Create the ticket, which carries the request's ID in a hidden comment, and save its address.
+
+```mermaid
+stateDiagram-v2
+ [*] --> waiting
+ [*] --> queued: no approval needed
+ waiting --> queued: approved
+ waiting --> rejected
+ waiting --> cancelled
+ waiting --> expired
+ queued --> running
+ running --> queued: try again
+ running --> succeeded
+ running --> failed
+ running --> unclear
+ unclear --> queued: check again
+```
+
+GitHub does not recognize repeated requests. So if the answer to step 7 is lost, the next attempt comes at least a minute later and first looks for a ticket with that ID. After six attempts without an answer, a request that may have been sent becomes `unclear`: the app says so, and an owner or admin can let it look again. A second ticket remains possible if GitHub shows the first one very late.
+
+People can let AI fill in the form from their own words. The AI sees only that text, and the result goes back to the person, who checks and sends it. AI cannot make, approve, or send a request.
 
 ## Repository structure
 ```text
@@ -78,7 +105,7 @@ repo/
 │   └── web/
 │       ├── src/app/
 │       ├── src/components/{ui,layout}/
-│       ├── src/features/{auth,organizations,invitations,members,documents,chat}/
+│       ├── src/features/{auth,organizations,invitations,members,documents,chat,workflows,integrations}/
 │       ├── src/lib/{api-client,auth}/
 │       └── tests/{lib,features,browser}/
 ├── services/
@@ -88,7 +115,7 @@ repo/
 │       │   ├── core/
 │       │   ├── api/v1/endpoints/
 │       │   ├── modules/{identity,tenants,documents,ingestion,retrieval,chat,llm,workflows,integrations,usage,audit}/
-│       │   ├── infrastructure/{database,storage,queue,providers,telemetry}/
+│       │   ├── infrastructure/{auth,crypto,database,integrations,providers,queue,storage}/
 │       │   └── workers/
 │       ├── migrations/
 │       ├── tests/{unit,integration,security}/
