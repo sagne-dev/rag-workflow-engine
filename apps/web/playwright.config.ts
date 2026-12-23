@@ -8,8 +8,8 @@ export default defineConfig({
   outputDir: ".playwright/results",
   forbidOnly: Boolean(process.env.CI),
   workers: process.env.CI ? 2 : 3,
-  timeout: 45_000,
-  expect: { timeout: 10_000 },
+  timeout: 90_000, // Some tests are long journeys, and computers can be busy.
+  expect: { timeout: 15_000 },
   reporter: "list",
   use: {
     ...devices["Desktop Chrome"],

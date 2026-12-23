@@ -25,7 +25,6 @@ async function changeRole(page: Page, email: string, role: string): Promise<void
 }
 
 test("each role sees and may do only its part", async ({ browser }) => {
-  test.setTimeout(80_000);
   const [alice, bob] = await Promise.all([open(browser, "alice"), open(browser, "bob")]);
   const address = await createOrganization(alice, "Roles");
   await uploadText(alice, "from-alice.txt", "Alice wrote this sentence.");
