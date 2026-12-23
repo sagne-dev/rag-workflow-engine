@@ -173,10 +173,11 @@ class IngestionPipeline:
             latency_ms = round((time.perf_counter() - started) * 1000)
             with self.database.transaction() as session:
                 set_tenant_context(session, document.tenant_id)
-                usage.record_embedding(
+                usage.record(
                     session,
                     tenant_id=document.tenant_id,
                     user_id=document.uploaded_by,
+                    operation="embedding",
                     provider=self.embedder.name,
                     model=self.embedder.model,
                     input_tokens=result.input_tokens,

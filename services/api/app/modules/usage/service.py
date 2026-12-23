@@ -7,24 +7,27 @@ from sqlalchemy.orm import Session
 from app.modules.usage.models import UsageRecord
 
 
-def record_embedding(
+def record(
     session: Session,
     *,
     tenant_id: UUID,
     user_id: UUID,
+    operation: str,
     provider: str,
     model: str,
     input_tokens: int,
     latency_ms: int,
+    output_tokens: int = 0,
 ) -> None:
     session.add(
         UsageRecord(
             tenant_id=tenant_id,
             user_id=user_id,
-            operation="embedding",
+            operation=operation,
             provider=provider,
             model=model,
             input_tokens=input_tokens,
+            output_tokens=output_tokens,
             latency_ms=latency_ms,
         )
     )

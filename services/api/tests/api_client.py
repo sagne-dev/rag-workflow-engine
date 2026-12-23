@@ -41,6 +41,13 @@ class ApiUser:
         )
         return response
 
+    def call(self, method: str, tenant_id: str, path: str, json: Any = None) -> Response:  # noqa: ANN401
+        """A request that names the organization in the header."""
+        response: Response = self.client.request(
+            method, f"/api/v1{path}", json=json, headers=self.headers(tenant_id)
+        )
+        return response
+
     def get(self, path: str) -> Response:
         return self.request("GET", path)
 

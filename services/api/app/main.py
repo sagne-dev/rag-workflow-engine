@@ -15,12 +15,15 @@ from app.core.middleware import REQUEST_ID_HEADER, BodyLimitMiddleware, RequestC
 from app.infrastructure.auth.token_verifier import JwksKeySource, TokenVerifier
 from app.infrastructure.database.engine import build_engine, check_database
 from app.infrastructure.database.session import Database
+from app.infrastructure.providers.factory import build_embeddings
 from app.infrastructure.queue.celery_factory import create_celery
 from app.infrastructure.queue.publisher import CeleryJobPublisher
 from app.infrastructure.queue.rate_limit import RateLimiter
 from app.infrastructure.queue.redis_client import build_redis, check_redis
 from app.infrastructure.storage.local import LocalFileStorage
+from app.modules.chat.limits import ChatLimits
 from app.modules.documents.upload import DocumentUploader, UploadLimits
+from app.modules.retrieval.search import Searcher
 
 _KIB = 1024
 _MIB = 1024 * _KIB
@@ -55,15 +58,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         keys=JwksKeySource(settings.auth_jwks_url),
     )
     max_upload_bytes = settings.max_upload_size_mb * _MIB
+    limiter = RateLimiter(redis)
     app.state.document_uploader = DocumentUploader(
         storage=LocalFileStorage(settings.local_storage_path),
-        limiter=RateLimiter(redis),
+        limiter=limiter,
         limits=UploadLimits(
             max_bytes=max_upload_bytes,
             per_minute_per_user=settings.uploads_per_minute_per_user,
             per_minute_per_tenant=settings.uploads_per_minute_per_tenant,
             documents_per_tenant=settings.max_documents_per_tenant,
         ),
+    )
+    # Someone is waiting for this one, so it gives up sooner than the worker does.
+    app.state.searcher = Searcher(build_embeddings(settings, timeout=10, max_retries=1))
+    app.state.chat_limits = ChatLimits(
+        limiter=limiter,
+        max_question_chars=settings.max_question_chars,
+        searches_per_minute_per_user=settings.searches_per_minute_per_user,
     )
     app.state.job_publisher = CeleryJobPublisher(create_celery(settings))
     app.state.readiness_probes = {
