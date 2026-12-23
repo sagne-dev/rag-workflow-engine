@@ -35,3 +35,5 @@ def configure_logging(level: str) -> None:
     logging.basicConfig(level=level, handlers=[handler], force=True)
     # RequestContextMiddleware logs requests; uvicorn's version includes query strings.
     logging.getLogger("uvicorn.access").disabled = True
+    # httpx logs full URLs, and query strings can carry tokens.
+    logging.getLogger("httpx").setLevel(logging.WARNING)

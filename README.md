@@ -3,7 +3,7 @@
 Secure organizational knowledge retrieval, grounded AI answers with citations, and controlled workflow automation.
 
 ## Status
-Phase 1 (foundation) is in progress: the code is written, but the container stack has not been verified yet. There is no sign-in, document handling, AI, or workflow feature yet. See the [roadmap](docs/DEVELOPMENT_ROADMAP.md).
+Phase 1 (foundation) is complete: the API, worker, database, migrations, and web shell run locally. There is no sign-in, document handling, AI, or workflow feature yet. See the [roadmap](docs/DEVELOPMENT_ROADMAP.md).
 
 ## Requirements
 - Docker Desktop (with WSL 2 on Windows)

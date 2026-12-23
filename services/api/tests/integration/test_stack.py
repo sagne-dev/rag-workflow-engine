@@ -25,7 +25,7 @@ def runtime() -> Iterator[Connection]:
 
 @pytest.fixture
 def owner() -> Iterator[Connection]:
-    url = MigrationSettings().migration_database_url  # type: ignore[call-arg]
+    url = MigrationSettings().migration_database_url
     engine = create_engine(url.get_secret_value(), connect_args={"connect_timeout": 3})
     with engine.connect() as connection:
         yield connection

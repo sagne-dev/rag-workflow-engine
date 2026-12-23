@@ -7,7 +7,7 @@ from app.core.config import MigrationSettings
 
 
 def run() -> None:
-    settings = MigrationSettings()  # type: ignore[call-arg]
+    settings = MigrationSettings()
     url = settings.migration_database_url.get_secret_value()
     if context.is_offline_mode():
         context.configure(url=url, literal_binds=True)

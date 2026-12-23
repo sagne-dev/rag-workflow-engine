@@ -82,4 +82,4 @@ class MigrationSettings(_EnvSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()  # type: ignore[call-arg]  # values come from the environment
+    return Settings()
