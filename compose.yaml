@@ -1,0 +1,73 @@
+name: rag-workflow-engine
+
+x-api: &api
+  build: services/api
+  image: rag-workflow-api:dev
+
+x-runtime-env: &runtime-env
+  APP_ENV: ${APP_ENV:-development}
+  APP_NAME: ${APP_NAME:-rag-workflow-engine}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+  DATABASE_URL: postgresql+psycopg://app_user:${APP_USER_PASSWORD:?copy .env.example to .env}@postgres:5432/rag_engine
+  REDIS_URL: redis://redis:6379/0
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: rag_engine
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+      APP_OWNER_PASSWORD: ${APP_OWNER_PASSWORD:?copy .env.example to .env}
+      APP_USER_PASSWORD: ${APP_USER_PASSWORD:?copy .env.example to .env}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h forces TCP: the temporary init server listens only on a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "rag_engine"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *api
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql+psycopg://app_owner:${APP_OWNER_PASSWORD:?copy .env.example to .env}@postgres:5432/rag_engine
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *api
+    environment: *runtime-env
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    <<: *api
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel=INFO", "--concurrency=2"]
+    environment: *runtime-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+volumes:
+  postgres-data:

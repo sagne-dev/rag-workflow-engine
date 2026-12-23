@@ -1,0 +1,85 @@
+"""Typed application settings, validated once at startup."""
+
+from enum import StrEnum
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal, Self
+
+from pydantic import PostgresDsn, RedisDsn, SecretStr, TypeAdapter, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Repository root when running from a checkout. In the container the file is
+# absent and settings come only from real environment variables.
+_ENV_FILE = Path(__file__).resolve().parents[2].parent.parent / ".env"
+_PLACEHOLDER = "change_me"
+
+
+class Environment(StrEnum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+class _EnvSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=_ENV_FILE, extra="ignore", hide_input_in_errors=True)
+
+
+class Settings(_EnvSettings):
+    """Settings for the API and worker processes.
+
+    Connection URLs are `SecretStr` because they embed passwords.
+    """
+
+    app_env: Environment = Environment.DEVELOPMENT
+    app_name: str = "rag-workflow-engine"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    web_origin: str = "http://localhost:3000"
+    database_url: SecretStr
+    redis_url: SecretStr
+
+    @field_validator("database_url")
+    @classmethod
+    def _check_database_url(cls, value: SecretStr) -> SecretStr:
+        TypeAdapter(PostgresDsn).validate_python(value.get_secret_value())
+        return value
+
+    @field_validator("redis_url")
+    @classmethod
+    def _check_redis_url(cls, value: SecretStr) -> SecretStr:
+        TypeAdapter(RedisDsn).validate_python(value.get_secret_value())
+        return value
+
+    @field_validator("web_origin")
+    @classmethod
+    def _check_web_origin(cls, value: str) -> str:
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("WEB_ORIGIN must be one explicit http(s) origin")
+        return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def _reject_unsafe_production(self) -> Self:
+        if self.app_env is not Environment.PRODUCTION:
+            return self
+        problems = []
+        if not self.web_origin.startswith("https://"):
+            problems.append("WEB_ORIGIN must use https")
+        if _PLACEHOLDER in self.database_url.get_secret_value():
+            problems.append("DATABASE_URL still contains the placeholder password")
+        if _PLACEHOLDER in self.redis_url.get_secret_value():
+            problems.append("REDIS_URL still contains the placeholder password")
+        if self.log_level == "DEBUG":
+            problems.append("LOG_LEVEL must not be DEBUG")
+        if problems:
+            raise ValueError("Unsafe production configuration: " + "; ".join(problems))
+        return self
+
+
+class MigrationSettings(_EnvSettings):
+    """Owner-role credentials, loaded only by Alembic and never by the API."""
+
+    migration_database_url: SecretStr
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]  # values come from the environment
