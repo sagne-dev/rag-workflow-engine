@@ -25,6 +25,7 @@ from app.infrastructure.database.session import (
     set_user_context,
 )
 from app.modules.audit.models import AuditEvent
+from app.modules.chat.models import Conversation, Message, MessageCitation, MessageRole
 from app.modules.documents.models import Document
 from app.modules.identity.models import User
 from app.modules.ingestion.models import DocumentChunk, IngestionJob, JobKind
@@ -45,7 +46,11 @@ ALL_MODELS: tuple[type[Base], ...] = (
     DocumentChunk,
     IngestionJob,
     UsageRecord,
+    Conversation,
+    Message,
+    MessageCitation,
 )
+PRIVATE_MODELS = (Conversation, Message, MessageCitation)
 NOTHING = [0] * len(ALL_MODELS)
 ONE_OF_EACH = [1] * len(ALL_MODELS)
 RLS_VIOLATION = "violates row-level security policy"
@@ -57,13 +62,19 @@ class Org:
     user_id: UUID
     invitation_hash: str
     document_id: UUID
+    conversation_id: UUID
+    message_id: UUID
+
+    def open(self, session: Session) -> None:
+        set_tenant_context(session, self.tenant_id)
+        set_user_context(session, self.user_id)
 
 
 def _create_org(database: Database, name: str) -> Org:
-    org = Org(uuid4(), uuid4(), f"hash-{name}", uuid4())
+    org = Org(uuid4(), uuid4(), f"hash-{name}", uuid4(), uuid4(), uuid4())
     with database.transaction() as session:
         set_identity_context(session, issuer="test", subject=name)
-        set_tenant_context(session, org.tenant_id)
+        org.open(session)
         session.add(User(id=org.user_id, issuer="test", subject=name, email=f"{name}@x.test"))
         session.add(Tenant(id=org.tenant_id, name=name, slug=name))
         session.flush()
@@ -73,7 +84,40 @@ def _create_org(database: Database, name: str) -> Org:
         session.add(_document(org, org.document_id))
         session.flush()
         session.add_all([_chunk(org, org.document_id), _job(org, org.document_id), _usage(org)])
+        session.add(_conversation(org, org.conversation_id))
+        session.flush()
+        session.add(_message(org, org.conversation_id, org.message_id))
+        session.flush()
+        session.add(_citation(org, org.message_id, org.document_id))
     return org
+
+
+def _conversation(org: Org, conversation_id: UUID) -> Conversation:
+    return Conversation(
+        id=conversation_id, tenant_id=org.tenant_id, user_id=org.user_id, title="secret"
+    )
+
+
+def _message(org: Org, conversation_id: UUID, message_id: UUID, position: int = 0) -> Message:
+    return Message(
+        id=message_id,
+        tenant_id=org.tenant_id,
+        conversation_id=conversation_id,
+        position=position,
+        role=MessageRole.ASSISTANT,
+        parts=[{"text": "secret", "citations": 1}],
+    )
+
+
+def _citation(org: Org, message_id: UUID, document_id: UUID, position: int = 0) -> MessageCitation:
+    return MessageCitation(
+        message_id=message_id,
+        position=position,
+        tenant_id=org.tenant_id,
+        part_index=0,
+        document_id=document_id,
+        quote="secret",
+    )
 
 
 def _document(org: Org, document_id: UUID) -> Document:
@@ -179,10 +223,53 @@ def test_unknown_tenant_sees_nothing(database: Database, orgs: tuple[Org, Org]) 
 def test_tenant_sees_only_its_own_rows(database: Database, orgs: tuple[Org, Org]) -> None:
     alpha, _ = orgs
     with database.transaction() as session:
-        set_tenant_context(session, alpha.tenant_id)
+        alpha.open(session)
         assert _counts(session) == ONE_OF_EACH
         assert session.scalars(select(Tenant.id)).all() == [alpha.tenant_id]
         assert session.scalars(select(User.id)).all() == [alpha.user_id]
+
+
+def _private_counts(session: Session) -> list[int]:
+    return [session.scalar(select(func.count()).select_from(m)) or 0 for m in PRIVATE_MODELS]
+
+
+def test_conversations_are_invisible_to_colleagues(
+    database: Database, orgs: tuple[Org, Org]
+) -> None:
+    """The same tenant, but another user or none."""
+    alpha, beta = orgs
+    for user_id in (None, beta.user_id):
+        with database.transaction() as session:
+            set_tenant_context(session, alpha.tenant_id)
+            if user_id is not None:
+                set_user_context(session, user_id)
+            assert _private_counts(session) == [0, 0, 0]
+            assert session.scalars(delete(Conversation).returning(Conversation.id)).all() == []
+
+
+def test_deleting_a_conversation_erases_its_messages(
+    database: Database, orgs: tuple[Org, Org]
+) -> None:
+    alpha, beta = orgs
+    with database.transaction() as session:
+        alpha.open(session)
+        session.execute(delete(Conversation))
+        assert _private_counts(session) == [0, 0, 0]
+    with database.transaction() as session:
+        beta.open(session)
+        assert _private_counts(session) == [1, 1, 1]
+
+
+def test_citations_cannot_point_at_another_tenants_document(
+    database: Database, orgs: tuple[Org, Org]
+) -> None:
+    alpha, beta = orgs
+    with (
+        pytest.raises(IntegrityError, match="foreign key"),
+        database.transaction() as session,
+    ):
+        beta.open(session)
+        session.add(_citation(beta, beta.message_id, alpha.document_id, position=1))
 
 
 def test_user_context_exposes_only_own_memberships(
@@ -238,6 +325,7 @@ def test_rows_cannot_point_at_another_tenants_document(
 def test_deleting_a_document_removes_its_chunks_and_job(
     database: Database, orgs: tuple[Org, Org]
 ) -> None:
+    """Also the quotes in a conversation, which the deleting worker cannot even see."""
     alpha, beta = orgs
     with database.transaction() as session:
         set_tenant_context(session, alpha.tenant_id)
@@ -245,7 +333,10 @@ def test_deleting_a_document_removes_its_chunks_and_job(
         assert session.scalars(select(DocumentChunk.id)).all() == []
         assert session.scalars(select(IngestionJob.document_id)).all() == []
     with database.transaction() as session:
-        set_tenant_context(session, beta.tenant_id)
+        alpha.open(session)
+        assert _private_counts(session) == [1, 1, 0]
+    with database.transaction() as session:
+        beta.open(session)
         assert _counts(session) == ONE_OF_EACH
 
 
@@ -283,6 +374,9 @@ def test_cannot_insert_into_another_tenant(
         _document(alpha, uuid4()),
         _chunk(alpha, alpha.document_id, index=1),
         _usage(alpha),
+        _conversation(alpha, uuid4()),
+        _message(alpha, alpha.conversation_id, uuid4(), position=1),
+        _citation(alpha, alpha.message_id, alpha.document_id, position=1),
     ]
     for row in rows:
         with (
@@ -317,6 +411,9 @@ def test_cannot_create_a_user_for_another_login(database: Database) -> None:
         "UPDATE document_chunks SET content = 'x'",
         "UPDATE ingestion_jobs SET tenant_id = gen_random_uuid()",
         "DELETE FROM usage_records",
+        "UPDATE conversations SET user_id = gen_random_uuid()",
+        "UPDATE messages SET parts = '[]'",
+        "UPDATE message_citations SET quote = 'x'",
     ],
 )
 def test_forbidden_statements_lack_privilege(
@@ -337,7 +434,7 @@ def test_context_does_not_leak_through_the_pool(
     database = Database(single)
     try:
         with database.transaction() as session:
-            set_tenant_context(session, orgs[0].tenant_id)
+            orgs[0].open(session)
             first = session.scalar(text("SELECT pg_backend_pid()"))
             assert _counts(session) == ONE_OF_EACH
         with database.transaction() as session:

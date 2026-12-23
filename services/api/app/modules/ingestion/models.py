@@ -5,7 +5,8 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, ForeignKeyConstraint, UniqueConstraint, func
+from sqlalchemy import Computed, ForeignKey, ForeignKeyConstraint, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.database.base import Base, CreatedAt, UuidPk, text_enum
@@ -33,6 +34,13 @@ class DocumentChunk(Base):
     content_hash: Mapped[str]
     embedding: Mapped[Sequence[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
     embedding_model: Mapped[str]
+    # The words of `content`, maintained by the database.
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed("strip(to_tsvector('simple'::regconfig, content))", persisted=True),
+        nullable=True,
+        deferred=True,
+    )
     created_at: Mapped[CreatedAt]
 
 

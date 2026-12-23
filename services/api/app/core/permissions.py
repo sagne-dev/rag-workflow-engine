@@ -25,15 +25,24 @@ class Permission(StrEnum):
     # Includes deleting documents one uploaded oneself.
     DOCUMENTS_UPLOAD = "documents:upload"
     DOCUMENTS_MANAGE = "documents:manage"
+    # Searching passages and asking questions about them.
+    CHAT_USE = "chat:use"
 
 
 _PERMISSIONS: Mapping[Role, frozenset[Permission]] = {
     Role.OWNER: frozenset(Permission),
     Role.ADMIN: frozenset(Permission),
     Role.MEMBER: frozenset(
-        {Permission.TENANT_VIEW, Permission.DOCUMENTS_VIEW, Permission.DOCUMENTS_UPLOAD}
+        {
+            Permission.TENANT_VIEW,
+            Permission.DOCUMENTS_VIEW,
+            Permission.DOCUMENTS_UPLOAD,
+            Permission.CHAT_USE,
+        }
     ),
-    Role.VIEWER: frozenset({Permission.TENANT_VIEW, Permission.DOCUMENTS_VIEW}),
+    Role.VIEWER: frozenset(
+        {Permission.TENANT_VIEW, Permission.DOCUMENTS_VIEW, Permission.CHAT_USE}
+    ),
 }
 
 # Whom each role may invite, change or remove. Admins cannot touch other admins,

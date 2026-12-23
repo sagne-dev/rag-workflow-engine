@@ -32,6 +32,9 @@ TABLES = (
     "document_chunks",
     "ingestion_jobs",
     "usage_records",
+    "conversations",
+    "messages",
+    "message_citations",
 )
 
 

@@ -12,7 +12,7 @@ def _actor(role: Role) -> TenantActor:
 @pytest.mark.parametrize("role", list(Role))
 @pytest.mark.parametrize("permission", list(Permission))
 def test_permission_matrix(role: Role, permission: Permission) -> None:
-    everyone = {Permission.TENANT_VIEW, Permission.DOCUMENTS_VIEW}
+    everyone = {Permission.TENANT_VIEW, Permission.DOCUMENTS_VIEW, Permission.CHAT_USE}
     allowed = (
         role in {Role.OWNER, Role.ADMIN}
         or permission in everyone
