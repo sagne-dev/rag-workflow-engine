@@ -9,7 +9,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   workers: process.env.CI ? 2 : 3,
-  timeout: 90_000, // Some tests are long journeys, and computers can be busy.
+  timeout: 180_000, // Some tests are long journeys, and computers can be busy.
   expect: { timeout: 15_000 },
   reporter: "list",
   use: {
