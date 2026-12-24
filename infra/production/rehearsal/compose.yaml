@@ -1,0 +1,40 @@
+# Additions for trying the production setup on your own computer: its own certificate
+# authority, a mailbox that catches every email, and storage that stands in for the backup
+# provider. Everything listens only on this computer. Used when REHEARSAL is set.
+services:
+  caddy:
+    ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443"]
+    volumes: ["./infra/production/rehearsal/.data:/etc/caddy/options:ro"]
+  web:
+    environment: { NODE_EXTRA_CA_CERTS: /ca.crt }
+    volumes: ["./infra/production/rehearsal/.data/ca.crt:/ca.crt:ro"]
+  api:
+    environment: { SSL_CERT_FILE: /ca.crt }
+    volumes: ["./infra/production/rehearsal/.data/ca.crt:/ca.crt:ro"]
+  keycloak:
+    depends_on:
+      mail: { condition: service_started }
+  backup:
+    networks: [storage]
+    depends_on:
+      storage: { condition: service_healthy }
+  storage:
+    image: versity/versitygw:v1.12.0
+    entrypoint: ["sh", "-c", "mkdir -p /data/backups && exec versitygw posix /data"]
+    healthcheck: { test: ["CMD", "nc", "-z", "localhost", "7070"], interval: 2s, retries: 15 }
+    environment: { ROOT_ACCESS_KEY: rehearsal, ROOT_SECRET_KEY: rehearsal-only }
+    volumes: ["backups:/data"]
+    networks: [storage]
+  mail:
+    image: axllent/mailpit:v1.35.1
+    environment: { MP_SMTP_AUTH_ACCEPT_ANY: "1", MP_SMTP_AUTH_ALLOW_INSECURE: "1" }
+    ports: ["127.0.0.1:8025:8025"]
+    networks: [login]
+
+networks:
+  storage: { internal: true }
+  # The worker cannot reach the AI service, so nothing is sent and nothing costs money.
+  outbound: { internal: true }
+
+volumes:
+  backups:

@@ -1,0 +1,62 @@
+# Settings of the server. `setup.sh` copies this to .env (readable only by you) and fills in
+# the secrets. Put values that contain $, # or spaces in 'single quotes'.
+
+# --- Fill these in ---
+# Two domains that point to this server.
+APP_DOMAIN=
+LOGIN_DOMAIN=
+
+# Sends the emails for confirming addresses and new passwords. Port 465 needs
+# SMTP_SSL=true and SMTP_STARTTLS=false.
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_FROM=
+SMTP_USER=
+SMTP_PASSWORD=
+SMTP_STARTTLS=true
+SMTP_SSL=false
+
+# OpenAI makes the documents searchable, so its key is always needed. Answers come from
+# `openai` or `anthropic`; the latter also needs its key and CHAT_MODEL.
+OPENAI_API_KEY=
+CHAT_PROVIDER=openai
+CHAT_MODEL=
+CHAT_EFFORT=medium
+ANTHROPIC_API_KEY=
+
+# Estimated US dollars for AI in each month: for all organizations together, and for each
+# one without its own budget. With 0, you grant every budget yourself.
+TOTAL_MONTHLY_BUDGET_USD=
+DEFAULT_MONTHLY_BUDGET_USD=0
+
+# Storage for encrypted backups, at another company than the server. Any storage that is
+# compatible with S3 works, for example s3:https://s3.eu-central-003.backblazeb2.com/my-bucket
+BACKUP_REPOSITORY=
+BACKUP_REGION=
+BACKUP_ACCESS_KEY_ID=
+BACKUP_SECRET_ACCESS_KEY=
+# Called after each successful backup. The service behind it warns you when a call is missing.
+BACKUP_PING_URL=
+
+# --- Optional ---
+MAX_UPLOAD_SIZE_MB=20
+MAX_STORAGE_MB_PER_TENANT=1000
+QUESTIONS_PER_DAY_PER_TENANT=500
+OTEL_EXPORTER_OTLP_ENDPOINT=
+OTEL_EXPORTER_OTLP_HEADERS=
+
+# --- Written by the scripts ---
+# The running version; update.sh changes it.
+VERSION=
+# Do not change these by hand: see "Change a key" in docs/OPERATIONS.md.
+POSTGRES_PASSWORD=
+APP_OWNER_PASSWORD=
+APP_USER_PASSWORD=
+KEYCLOAK_DB_PASSWORD=
+KEYCLOAK_ADMIN_PASSWORD=
+REDIS_PASSWORD=
+WEB_CLIENT_SECRET=
+SESSION_ENCRYPTION_KEY=
+INTEGRATION_ENCRYPTION_KEY=
+# Without this, no backup can be read.
+BACKUP_PASSWORD=

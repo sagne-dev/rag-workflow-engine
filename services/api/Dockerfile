@@ -12,7 +12,8 @@ COPY migrations ./migrations
 COPY app ./app
 
 # A new named volume copies the owner of the directory it is mounted on.
-RUN useradd --system --no-create-home app \
+# The fixed number keeps the files readable after an update or restore.
+RUN useradd --system --uid 999 --no-create-home app \
     && install --directory --owner=app --mode=700 /data/uploads
 USER app
 

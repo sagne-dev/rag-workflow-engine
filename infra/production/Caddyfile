@@ -1,0 +1,29 @@
+# HTTPS certificates are fetched and renewed automatically.
+{
+	import /etc/caddy/options/*.caddy
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:3000
+	handle_errors 502 503 504 {
+		header Retry-After 60
+		respond "The service is not available right now. Please try again in a few minutes." 503
+	}
+}
+
+{$LOGIN_DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		max_size 1MB
+	}
+	# Only what signing in needs. The admin pages stay private.
+	@signin path /realms/rag/* /resources/*
+	handle @signin {
+		reverse_proxy keycloak:8080
+	}
+	handle {
+		respond 404
+	}
+}

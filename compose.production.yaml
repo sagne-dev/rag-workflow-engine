@@ -1,0 +1,279 @@
+# The whole platform on one server. Settings: infra/production/.env (see settings.example
+# there). Start it through infra/production/compose.sh. Guide: docs/OPERATIONS.md.
+name: rag-production
+
+x-limits: &limits
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+
+x-api: &api
+  <<: *limits
+  image: ${IMAGE_PREFIX:-ghcr.io/sagne-dev/rag-workflow}-api:${VERSION:?set VERSION}
+
+x-runtime-env: &runtime-env
+  APP_ENV: production
+  APP_NAME: rag-workflow-engine
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  WEB_ORIGIN: https://${APP_DOMAIN:?set APP_DOMAIN}
+  DATABASE_URL: postgresql+psycopg://app_user:${APP_USER_PASSWORD:?run setup.sh}@postgres:5432/rag_engine
+  REDIS_URL: redis://:${REDIS_PASSWORD:?run setup.sh}@redis:6379/0
+  AUTH_ISSUER_URL: https://${LOGIN_DOMAIN:?set LOGIN_DOMAIN}/realms/rag
+  AUTH_JWKS_URL: https://${LOGIN_DOMAIN}/realms/rag/protocol/openid-connect/certs
+  AUTH_AUDIENCE: rag-api
+  LOCAL_STORAGE_PATH: /data/uploads
+  EMBEDDING_PROVIDER: openai
+  OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY}
+  CHAT_PROVIDER: ${CHAT_PROVIDER:-openai}
+  CHAT_MODEL: ${CHAT_MODEL:-}
+  CHAT_EFFORT: ${CHAT_EFFORT:-medium}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY:?run setup.sh}
+  DEFAULT_MONTHLY_BUDGET_USD: ${DEFAULT_MONTHLY_BUDGET_USD:-0}
+  TOTAL_MONTHLY_BUDGET_USD: ${TOTAL_MONTHLY_BUDGET_USD:?set TOTAL_MONTHLY_BUDGET_USD}
+  QUESTIONS_PER_DAY_PER_TENANT: ${QUESTIONS_PER_DAY_PER_TENANT:-500}
+  MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-20}
+  MAX_STORAGE_MB_PER_TENANT: ${MAX_STORAGE_MB_PER_TENANT:-1000}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+
+services:
+  # The only service that the internet can reach.
+  caddy:
+    <<: *limits
+    image: caddy:2.11-alpine
+    cap_add: [NET_BIND_SERVICE]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      LOGIN_DOMAIN: ${LOGIN_DOMAIN}
+    volumes:
+      - ./infra/production/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      web:
+      login:
+        # The API and web app reach the login server under its public name, over HTTPS.
+        aliases: ["${LOGIN_DOMAIN}"]
+    mem_limit: 256m
+
+  web:
+    <<: *limits
+    image: ${IMAGE_PREFIX:-ghcr.io/sagne-dev/rag-workflow}-web:${VERSION}
+    tmpfs: ["/tmp", "/app/.next/cache:uid=1000"]
+    environment:
+      API_BASE_URL: http://api:8000
+      WEB_ORIGIN: https://${APP_DOMAIN}
+      AUTH_ISSUER_URL: https://${LOGIN_DOMAIN}/realms/rag
+      AUTH_CLIENT_ID: rag-web
+      AUTH_CLIENT_SECRET: ${WEB_CLIENT_SECRET:?run setup.sh}
+      SESSION_ENCRYPTION_KEY: ${SESSION_ENCRYPTION_KEY:?run setup.sh}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-20}
+    networks: [web, login, api, queue]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+      start_interval: 2s
+    mem_limit: 768m
+
+  api:
+    <<: *api
+    environment: *runtime-env
+    volumes: ["uploads:/data/uploads"]
+    networks: [api, login, database, queue]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+      start_interval: 2s
+    mem_limit: 768m
+
+  worker:
+    <<: *api
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel=INFO", "--concurrency=2"]
+    environment: *runtime-env
+    volumes: ["uploads:/data/uploads"]
+    networks: [outbound, database, queue]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "celery", "-A", "app.workers.celery_app", "inspect", "ping", "--timeout=8"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+      start_interval: 5s
+    # Jobs that are running get time to finish; the rest start again later.
+    stop_grace_period: 60s
+    mem_limit: 1536m
+
+  # Resends waiting jobs. Run exactly one.
+  scheduler:
+    <<: *api
+    command: ["celery", "-A", "app.workers.celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
+    environment: *runtime-env
+    networks: [queue]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    mem_limit: 256m
+
+  migrate:
+    <<: *api
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql+psycopg://app_owner:${APP_OWNER_PASSWORD:?run setup.sh}@postgres:5432/rag_engine
+    networks: [database]
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 512m
+
+  keycloak:
+    <<: *limits
+    image: quay.io/keycloak/keycloak:26.4
+    # At its first start it prepares itself for PostgreSQL, which changes its own files.
+    read_only: false
+    command: ["start", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?run setup.sh}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run setup.sh}
+      KC_HOSTNAME: https://${LOGIN_DOMAIN}
+      # The admin page works only through an SSH tunnel to this port of the server.
+      KC_HOSTNAME_ADMIN: http://localhost:${KEYCLOAK_ADMIN_PORT:-8080}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_CACHE: local
+      # Used by the placeholders in realm.json, which is read only the first time.
+      APP_DOMAIN: ${APP_DOMAIN}
+      WEB_CLIENT_SECRET: ${WEB_CLIENT_SECRET}
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:?set SMTP_FROM}
+      SMTP_USER: ${SMTP_USER:?set SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?set SMTP_PASSWORD}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_SSL: ${SMTP_SSL:-false}
+    ports: ["127.0.0.1:${KEYCLOAK_ADMIN_PORT:-8080}:8080"]
+    volumes:
+      - ./infra/production/realm.json:/opt/keycloak/data/import/realm.json:ro
+    networks: [login, database]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      # The image has no curl.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3; read -r line <&3; [[ $$line == *200* ]]"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 180s
+      start_interval: 3s
+    pids_limit: 500
+    mem_limit: 1280m
+
+  postgres:
+    <<: *limits
+    image: pgvector/pgvector:pg17
+    user: postgres
+    tmpfs: ["/tmp", "/var/run/postgresql:uid=999,gid=999"]
+    environment:
+      POSTGRES_DB: rag_engine
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run setup.sh}
+      APP_OWNER_PASSWORD: ${APP_OWNER_PASSWORD}
+      APP_USER_PASSWORD: ${APP_USER_PASSWORD}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+      - ./infra/postgres/init/02-database.sql:/docker-entrypoint-initdb.d/02-database.sql:ro
+      - ./infra/production/keycloak-database.sh:/docker-entrypoint-initdb.d/03-keycloak.sh:ro
+    networks: [database]
+    healthcheck:
+      # -h forces TCP: the temporary init server listens only on a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "rag_engine"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    stop_grace_period: 60s
+    shm_size: 256m
+    mem_limit: 2g
+
+  # Holds sign-ins and the job queue. The password is not in the command, which anyone on
+  # the server could list.
+  redis:
+    <<: *limits
+    image: redis:7.4-alpine
+    user: redis
+    command: ["sh", "-c", "printf 'requirepass %s\\n' \"$$REDIS_PASSWORD\" | exec redis-server - --save 60 1 --dir /data"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    volumes: ["redis-data:/data"]
+    networks: [queue]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+
+  # Runs only when backup.sh, restore.sh, or update.sh need it. Encrypts before sending.
+  backup:
+    <<: *limits
+    restart: "no"
+    profiles: [tools]
+    image: restic/restic:0.20.0
+    # The files belong to another user, also after a restore.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    environment:
+      RESTIC_REPOSITORY: ${BACKUP_REPOSITORY:-}
+      RESTIC_PASSWORD: ${BACKUP_PASSWORD:?run setup.sh}
+      RESTIC_CACHE_DIR: /cache
+      AWS_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${BACKUP_REGION:-}
+    volumes:
+      - uploads:/data/uploads
+      - backup-staging:/staging
+      - backup-cache:/cache
+    networks: [outbound]
+    mem_limit: 1g
+
+networks:
+  web:
+  login:
+  outbound:
+  api: { internal: true }
+  database: { internal: true }
+  queue: { internal: true }
+
+volumes:
+  caddy-data:
+  caddy-config:
+  postgres-data:
+  redis-data:
+  backup-staging:
+  backup-cache:
+  uploads:
