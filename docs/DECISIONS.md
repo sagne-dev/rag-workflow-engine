@@ -95,7 +95,7 @@
 **Status:** Accepted, implemented in Phase 6. An organization enters a fine-grained token for one private repository. A GitHub App would avoid long-lived tokens but needs a public address for its setup, so it can be considered with hosting.
 
 ## ADR-032 — Encrypted tokens in the database
-**Status:** Accepted, implemented in Phase 6. The key stays in the environment, so a copy of the database alone reveals no token. Changing the key makes stored tokens unreadable; they are entered again. A secret manager follows with hosting in Phase 7.
+**Status:** Accepted, implemented in Phase 6. The key stays in the environment, so a copy of the database alone reveals no token. Changing the key makes stored tokens unreadable; they are entered again. On the server it is in the administrator's settings file (ADR-036).
 
 ## ADR-033 — AI fills in forms only
 **Status:** Accepted, implemented in Phase 6. The AI has no tools, sees only the person's description, and returns a filled-in form that passes the same checks as any other. Because a person sends it and another approves it, a misleading text can at worst produce a bad draft.
@@ -105,3 +105,12 @@
 
 ## ADR-035 — Metrics without traces
 **Status:** Accepted, implemented in Phase 7. OpenTelemetry sends metrics to any compatible service, and nothing else. Traces would contain addresses with IDs, and error logs could quote documents; for one server, the logs on the server with their request IDs are enough. The API measures waiting jobs itself, so a stopped worker is noticed. Langfuse was dropped: it would store questions and answers a second time and needs more memory than the whole platform.
+
+## ADR-036 — One server
+**Status:** Accepted, implemented in Phase 7. Production runs with Docker Compose on one server, with its own login server and database. That is cheap and easy to understand, and one person can run it. The price is that a failure of the server interrupts everything until a restore, and that data can be up to 24 hours old. Secrets are in one file on the server: a secret manager would need a key on the same server. Several servers, managed databases, or cloud file storage need changes only in the setup and in the storage adapter.
+
+## ADR-037 — Updates that can return
+**Status:** Accepted, implemented in Phase 7. The administrator starts updates on the server; GitHub only publishes images, so a stolen GitHub account cannot install anything by itself. The update stops the app and copies the databases before it changes them. If the new version does not become healthy, the old version and that copy return, so migrations need no way back. The web app starts last, so no change by a user can be lost. The price is an interruption of one and a half to three minutes.
+
+## ADR-038 — Backups with restic
+**Status:** Accepted, implemented in Phase 7. Each night restic copies both databases and all files, encrypted, to S3-compatible storage at another company, and only what has changed. The host's own server snapshots are no substitute: they are lost together with the account. Continuous copies of the database would reduce the possible loss from a day to minutes, but need more care than one server justifies.

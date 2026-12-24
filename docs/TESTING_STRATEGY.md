@@ -24,6 +24,9 @@ Every page is also scanned with axe on a phone and a desktop size, and for contr
 
 Components and helpers with rules of their own have unit tests in `apps/web/tests`.
 
+## Production setup
+`infra/production/rehearsal` runs the production setup on one computer, with its own certificate authority, a mailbox, and storage for backups. `check.sh` tests which addresses and ports are reachable. GitHub also makes a backup there and restores it. `npx playwright test -c playwright.rehearsal.config.ts` in `apps/web` registers, confirms the email address, and uploads a file; after a restore, its second test looks for them. Updates, including one to a version that destroys data and does not start, were rehearsed this way by hand, on Windows and on a Linux Docker host. Real certificates, email delivery, and a real server are not covered.
+
 ## End-to-end journeys
 1. Create user and organization.
 2. Add/invite a member.
@@ -57,4 +60,4 @@ The grading compares fixed facts and does not use a second AI as judge. The ques
 `uv run pytest -s tests/performance/measure_search.py` measures search speed with 50,000 passages. It takes about a minute.
 
 ## CI
-Run backend format/lint/type checks/tests, frontend lint/type/tests/build, browser tests, migration validation, and security-focused tests. Report actual commands and results; never claim tests passed unless they ran.
+Run backend format/lint/type checks/tests, frontend lint/type/tests/build, browser tests, the production setup, known weaknesses in packages, migration validation, and security-focused tests. Report actual commands and results; never claim tests passed unless they ran.

@@ -3,7 +3,7 @@
 Secure organizational knowledge retrieval, grounded AI answers with citations, and controlled workflow automation.
 
 ## Status
-Phases 1 to 6 are complete: people can use the platform in the browser. The API verifies logins and manages organizations, members, roles, invitations, and an audit log. It accepts PDF and text files, which background workers split into chunks and embed. Members can search the documents and ask questions; every statement of an answer comes with an exact quote that the server has found in the document. Conversations are private to the person who started them. Each organization is isolated in the API and in the database. In the web app people sign in, upload and manage documents, ask questions and check the quotes, and invite and manage members. They can also report a problem: after someone else has approved the request, a worker creates an issue in a private GitHub repository. It runs only on your own computer so far (hosting is Phase 7).
+People can use the platform in the browser. The API verifies logins and manages organizations, members, roles, invitations, and an audit log. It accepts PDF and text files, which background workers split into chunks and embed. Members can search the documents and ask questions; every statement of an answer comes with an exact quote that the server has found in the document. Conversations are private to the person who started them. Each organization is isolated in the API and in the database. In the web app people sign in, upload and manage documents, ask questions and check the quotes, and invite and manage members. They can also report a problem: after someone else has approved the request, a worker creates an issue in a private GitHub repository. Owners and admins see what AI costs, and monthly budgets limit it. Everything can run on your own computer or on one server, with backups, updates, and monitoring; it has not been hosted for real users yet.
 
 ## Requirements
 - Docker Desktop (with WSL 2 on Windows)
@@ -110,6 +110,9 @@ With both providers set in `.env`, this asks 31 questions about a made-up compan
 uv run pytest -s tests/evaluation/measure_answers.py
 ```
 
+## Run on a server
+[Operations](docs/OPERATIONS.md) explains what you need, the installation, updates, backups, and what to do when something fails.
+
 ## Checks
 Backend, from `services/api`:
 
@@ -144,6 +147,7 @@ With the containers running and the web app built, `npm run test:browser` uses i
 - `services/api` — FastAPI API, Celery worker and scheduler, and migrations
 - `infra/postgres` — database roles and extensions
 - `infra/keycloak` — local login provider with test users
+- `infra/production` — setup, backup, restore, and update of a server
 - `docs` — specifications and decisions
 
 ## Documentation
@@ -151,5 +155,6 @@ With the containers running and the web app built, `npm run test:browser` uses i
 - [Database design](docs/DATABASE_DESIGN.md)
 - [API specification](docs/API_SPECIFICATION.md)
 - [Security](docs/SECURITY.md)
+- [Operations](docs/OPERATIONS.md)
 - [Testing strategy](docs/TESTING_STRATEGY.md)
 - [Architecture decisions](docs/DECISIONS.md)

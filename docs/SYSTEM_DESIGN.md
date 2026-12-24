@@ -143,7 +143,30 @@ module/
 Route handlers stay thin. Services hold use cases. Repositories handle persistence. Provider adapters isolate vendors.
 
 ## Deployment
-Local: web, API, Celery worker and scheduler, PostgreSQL/pgvector, Redis. Production: separately deploy web/API/worker and exactly one scheduler, managed PostgreSQL, Redis, private object storage, secret manager, telemetry backend.
+Local: web, API, Celery worker and scheduler, PostgreSQL/pgvector, Redis. 
+
+Production: the same parts on one server, defined in `compose.production.yaml`:
+
+```mermaid
+flowchart LR
+ Browser -->|HTTPS| Caddy
+ Caddy --> Web
+ Caddy --> Login[Login server]
+ Web --> API
+ Web --> Redis
+ API --> Redis
+ API --> DB[(PostgreSQL)]
+ API --> Files[(Uploads)]
+ Worker --> Redis
+ Worker --> DB
+ Worker --> Files
+ Scheduler --> Redis
+ Login --> DB
+ DB -.->|nightly, encrypted| Backup[(Storage elsewhere)]
+ Files -.-> Backup
+```
+
+The login server has its own database and role in the same PostgreSQL. Versions are published as images by GitHub and installed with `infra/production/update.sh`. If the server fails, the platform is down until it is restored elsewhere, and up to 24 hours of changes are lost. [Operations](OPERATIONS.md) describes installing, updating, and restoring.
 
 ## Reliability
 Use timeouts, bounded retries, exponential backoff with jitter, idempotent jobs, queue monitoring, file/context limits, and measured indexes. Cache keys must include tenant and authorization/source-version context. Do not retry non-idempotent external actions unless provider idempotency or reconciliation exists.

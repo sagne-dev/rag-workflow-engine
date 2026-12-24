@@ -21,7 +21,7 @@ Treat browser input, uploaded files, extracted text, retrieved chunks, model out
 - Answers, quotes, names, and file names are displayed as plain text, never as HTML or Markdown.
 - A content security policy with a new nonce for each page blocks foreign scripts and framing.
 - The secret of an invitation link follows the `#`, so browsers do not send it to servers. The page moves it out of the address bar.
-- Locally the web server listens only on this computer and uses HTTP. Hosting it needs HTTPS, which is part of Phase 7.
+- Locally the web server listens only on this computer and uses HTTP. On a server everything uses HTTPS.
 
 ## Tenant isolation
 - Verify membership in the API.
@@ -83,7 +83,7 @@ Treat browser input, uploaded files, extracted text, retrieved chunks, model out
 ## Connections and tokens
 - Only fine-grained GitHub tokens are accepted, because older ones open all of a person's repositories. Give the token one repository and only the permission for issues.
 - Tokens are encrypted with AES-256-GCM and bound to their organization and connection, so a copied value is useless elsewhere. The key is in the environment, not the database.
-- API and worker both have the key: someone who controls either can read the tokens. A separate secret manager comes with hosting in Phase 7.
+- API and worker both have the key: someone who controls either can read the tokens. On a server the key lies in a file that only the administrator can read.
 - No response, log line, or error contains a token.
 - Only `https://api.github.com` is called. Redirects are not followed, and no address comes from users. Links to tickets must lead to `https://github.com`.
 - Removing a connection erases its token here, but it stays valid at GitHub: revoke it there as well.
@@ -92,6 +92,15 @@ Treat browser input, uploaded files, extracted text, retrieved chunks, model out
 - With `OTEL_EXPORTER_OTLP_ENDPOINT`, metrics go to the monitoring service you choose: durations and results of requests, jobs, and AI calls, and the state of the budget and disk. Without it, nothing is sent.
 - Labels are limited to a short list of kinds, such as the address pattern without IDs. Names, organizations, questions, answers, document text, and tokens are not among them, and a test checks what is really sent.
 - Logs stay on the server. They contain addresses with IDs, but no texts.
+
+## On a server
+- Only the web server (Caddy) accepts connections from the internet, always over HTTPS. The API, databases, and Redis have no open port, and the login server's admin pages are reachable only through an SSH tunnel.
+- Networks separate the services: the web app cannot reach the database, and the database cannot reach the internet.
+- Containers run without administrator rights or with a few named ones, cannot gain more, and have limits for memory and processes. All but the login server have an unchangeable file system.
+- People register themselves and must confirm their email address. Passwords need 12 characters; after repeated failures an account is locked for a while. That does not stop somebody from creating many accounts, so a new organization has no AI budget.
+- Secrets are random, created on the server, and kept in one file that only the administrator can read. Whoever has administrator rights on the server can read everything, including documents: protect that access.
+- Backups are encrypted before they leave the server. They are kept for 30 days, so deleted documents and accounts remain in them that long. The server can also delete them; use a storage key or bucket rule that forbids it if the provider offers one, and then remove old copies there.
+- GitHub publishes the images but has no access to the server.
 
 ## Privacy and operations
 - Minimize PII.
