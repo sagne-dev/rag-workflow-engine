@@ -1,0 +1,45 @@
+# Publishes the images of a version. Start it by pushing a tag such as v1.2.0. It does not
+# touch any server: GitHub has no access to one, and you start updates yourself.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { name: api, folder: services/api }
+          - { name: web, folder: apps/web }
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/rag-workflow-${{ matrix.name }}:${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # A published version never changes.
+      - run: |
+          if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "$IMAGE already exists. Use a new version number." >&2
+            exit 1
+          fi
+      - run: |
+          docker build --tag "$IMAGE" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" "${{ matrix.folder }}"
+          docker push "$IMAGE"

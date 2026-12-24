@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 5 * * 1" # Weekly, because new weaknesses become known without a change here.
+  workflow_call: # From release.yml.
 
 permissions:
   contents: read
@@ -20,8 +23,8 @@ jobs:
       run:
         working-directory: services/api
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --locked
       - run: uv run ruff format --check .
       - run: uv run ruff check .
@@ -32,15 +35,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: cp .env.example .env
       - run: docker compose up --build --detach --wait postgres redis keycloak api worker scheduler
       - run: uv sync --locked
         working-directory: services/api
       - run: uv run pytest -m integration
         working-directory: services/api
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -61,8 +64,8 @@ jobs:
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -72,3 +75,38 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # Known weaknesses in the packages that production uses.
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: uv audit --locked --no-dev
+        working-directory: services/api
+      - run: npm audit --omit=dev --audit-level=high
+        if: always()
+        working-directory: apps/web
+
+  # The production setup: valid files, images that can be built, and a backup that returns.
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      REHEARSAL: 1
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck --exclude=SC1091 infra/production/*.sh infra/production/rehearsal/*.sh
+      - run: docker build --tag ghcr.io/sagne-dev/rag-workflow-api:rehearsal services/api
+      - run: docker build --tag ghcr.io/sagne-dev/rag-workflow-web:rehearsal apps/web
+      - run: bash infra/production/rehearsal/start.sh rehearsal
+      - run: bash infra/production/rehearsal/check.sh
+      - run: bash infra/production/backup.sh
+      - run: echo replace | bash infra/production/restore.sh latest
+      - run: bash infra/production/rehearsal/check.sh
+      - if: failure()
+        run: bash infra/production/compose.sh logs --no-color
