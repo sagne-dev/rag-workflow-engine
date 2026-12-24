@@ -125,6 +125,7 @@ def test_api_docs_are_hidden_in_production(make_settings: SettingsFactory) -> No
         embedding_provider="openai",
         chat_provider="openai",
         openai_api_key="test",
+        total_monthly_budget_usd="1",
     )
     app = create_app(settings)
     client = TestClient(app)

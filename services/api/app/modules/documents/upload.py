@@ -13,7 +13,11 @@ from app.infrastructure.storage.base import FileStorage
 from app.modules.audit import service as audit
 from app.modules.audit.service import AuditAction
 from app.modules.documents import repository
-from app.modules.documents.exceptions import DocumentExistsError, DocumentLimitError
+from app.modules.documents.exceptions import (
+    DocumentExistsError,
+    DocumentLimitError,
+    StorageLimitError,
+)
 from app.modules.documents.file_check import CheckedFile, check_file
 from app.modules.documents.models import Document
 from app.modules.documents.schemas import DocumentResponse
@@ -21,6 +25,7 @@ from app.modules.ingestion import jobs
 from app.modules.ingestion.models import JobKind
 from app.modules.tenants.access import TenantAccess
 from app.modules.tenants.repository import lock_tenant
+from app.modules.usage.budget import Budget
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +34,7 @@ class UploadLimits:
     per_minute_per_user: int
     per_minute_per_tenant: int
     documents_per_tenant: int
+    bytes_per_tenant: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,11 +42,14 @@ class DocumentUploader:
     storage: FileStorage
     limiter: RateLimiter
     limits: UploadLimits
+    budget: Budget
 
     def authorize(self, access: TenantAccess) -> None:
         """Call before reading the request body."""
-        with access.transaction() as (_, actor):
+        with access.transaction() as (session, actor):
             actor.require(Permission.DOCUMENTS_UPLOAD)
+            # Without a budget the file could only be stored, not processed.
+            self.budget.require(session, actor.tenant_id)
         self.count_request(actor)
 
     def count_request(self, actor: TenantActor) -> None:
@@ -90,3 +99,6 @@ class DocumentUploader:
             raise DocumentExistsError
         if repository.count(session, actor.tenant_id) >= self.limits.documents_per_tenant:
             raise DocumentLimitError
+        stored = repository.stored_bytes(session, actor.tenant_id)
+        if stored + checked.size_bytes > self.limits.bytes_per_tenant:
+            raise StorageLimitError

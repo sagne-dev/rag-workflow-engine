@@ -3,7 +3,7 @@
 from anthropic import Anthropic
 from openai import OpenAI
 
-from app.core.config import Settings
+from app.core.config import Environment, Settings
 from app.infrastructure.providers.anthropic_chat import AnthropicChat
 from app.infrastructure.providers.fake_chat import FakeChat
 from app.infrastructure.providers.fake_embeddings import FakeEmbeddings
@@ -11,8 +11,22 @@ from app.infrastructure.providers.openai_chat import OpenAIChat
 from app.infrastructure.providers.openai_embeddings import OpenAIEmbeddings
 from app.modules.llm.chat import ChatProvider
 from app.modules.llm.embeddings import EmbeddingProvider
+from app.modules.usage.budget import Budget
+from app.modules.usage.prices import price_of, to_nano
 
 _DEFAULT_OPENAI_CHAT_MODEL = "gpt-6.1-terra"
+
+
+class UnknownPriceError(Exception):
+    """Its use could not be counted, so a budget would not limit it."""
+
+
+def build_budget(settings: Settings) -> Budget:
+    total = settings.total_monthly_budget_usd
+    return Budget(
+        default_nano_usd=to_nano(settings.tenant_budget_usd),
+        total_nano_usd=None if total is None else to_nano(total),
+    )
 
 
 def build_embeddings(
@@ -28,9 +42,11 @@ def build_chat(settings: Settings, *, timeout: float = 60, max_retries: int = 1)
     effort = settings.chat_effort
     if settings.chat_provider == "openai" and settings.openai_api_key is not None:
         key = settings.openai_api_key.get_secret_value()
+        model = settings.chat_model or _DEFAULT_OPENAI_CHAT_MODEL
+        _require_price(settings, "openai", model)
         return OpenAIChat(
             OpenAI(api_key=key, timeout=timeout, max_retries=max_retries),
-            model=settings.chat_model or _DEFAULT_OPENAI_CHAT_MODEL,
+            model=model,
             effort=effort,
         )
     if (
@@ -39,9 +55,18 @@ def build_chat(settings: Settings, *, timeout: float = 60, max_retries: int = 1)
         and settings.chat_model is not None
     ):
         key = settings.anthropic_api_key.get_secret_value()
+        _require_price(settings, "anthropic", settings.chat_model)
         return AnthropicChat(
             Anthropic(api_key=key, timeout=timeout, max_retries=max_retries),
             model=settings.chat_model,
             effort=effort,
         )
     return FakeChat()
+
+
+def _require_price(settings: Settings, provider: str, model: str) -> None:
+    if settings.app_env is Environment.PRODUCTION and price_of(provider, model) is None:
+        raise UnknownPriceError(
+            f"The price of {provider} model {model} is unknown. Add it to "
+            "app/modules/usage/prices.py or choose another CHAT_MODEL."
+        )

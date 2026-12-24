@@ -15,6 +15,7 @@ from app.modules.llm.model_calls import ModelCall
 from app.modules.llm.slots import ModelSlots
 from app.modules.retrieval.search import Searcher
 from app.modules.tenants.access import TenantAccess
+from app.modules.usage.budget import Budget
 
 _PASSAGES = 8
 
@@ -24,6 +25,7 @@ class Assistant:
     chat: ChatProvider
     searcher: Searcher
     limits: ChatLimits
+    budget: Budget
     slots: ModelSlots = field(default_factory=ModelSlots)
 
     def ask(self, access: TenantAccess, request: QuestionRequest) -> AnswerResponse:
@@ -35,6 +37,7 @@ class Assistant:
         earlier: list[Exchange] = []
         with access.transaction() as (session, actor):
             actor.require(Permission.CHAT_USE)
+            self.budget.require(session, actor.tenant_id)
             if request.conversation_id is not None:
                 earlier = service.recent_exchanges(session, actor, request.conversation_id)
         self.limits.check_text(request.question)

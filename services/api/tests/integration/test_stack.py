@@ -60,7 +60,7 @@ def test_runtime_role_cannot_become_owner(runtime: Connection) -> None:
 
 
 def test_migrations_are_applied(owner: Connection) -> None:
-    assert owner.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0005"
+    assert owner.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0006"
 
 
 def test_pgvector_works_for_runtime_role(runtime: Connection) -> None:

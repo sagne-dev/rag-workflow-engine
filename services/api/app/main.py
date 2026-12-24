@@ -16,7 +16,7 @@ from app.infrastructure.auth.token_verifier import JwksKeySource, TokenVerifier
 from app.infrastructure.database.engine import build_engine, check_database
 from app.infrastructure.database.session import Database
 from app.infrastructure.integrations.factory import build_connector
-from app.infrastructure.providers.factory import build_chat, build_embeddings
+from app.infrastructure.providers.factory import build_budget, build_chat, build_embeddings
 from app.infrastructure.queue.celery_factory import create_celery
 from app.infrastructure.queue.publisher import CeleryJobPublisher
 from app.infrastructure.queue.rate_limit import RateLimiter
@@ -27,6 +27,7 @@ from app.modules.chat.limits import ChatLimits
 from app.modules.documents.upload import DocumentUploader, UploadLimits
 from app.modules.integrations.setup import ConnectionSetup
 from app.modules.retrieval.search import Searcher
+from app.modules.usage.reports import UsageReports
 from app.modules.workflows.drafting import Drafter
 from app.modules.workflows.limits import WorkflowLimits
 
@@ -64,16 +65,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     max_upload_bytes = settings.max_upload_size_mb * _MIB
     limiter = RateLimiter(redis)
+    budget = app.state.budget = build_budget(settings)
+    upload_limits = UploadLimits(
+        max_bytes=max_upload_bytes,
+        per_minute_per_user=settings.uploads_per_minute_per_user,
+        per_minute_per_tenant=settings.uploads_per_minute_per_tenant,
+        documents_per_tenant=settings.max_documents_per_tenant,
+        bytes_per_tenant=settings.max_storage_mb_per_tenant * _MIB,
+    )
     app.state.document_uploader = DocumentUploader(
         storage=LocalFileStorage(settings.local_storage_path),
         limiter=limiter,
-        limits=UploadLimits(
-            max_bytes=max_upload_bytes,
-            per_minute_per_user=settings.uploads_per_minute_per_user,
-            per_minute_per_tenant=settings.uploads_per_minute_per_tenant,
-            documents_per_tenant=settings.max_documents_per_tenant,
-        ),
+        limits=upload_limits,
+        budget=budget,
     )
+    app.state.usage_reports = UsageReports(budget, upload_limits)
     # Someone is waiting for this one, so it gives up sooner than the worker does.
     app.state.searcher = Searcher(build_embeddings(settings, timeout=10, max_retries=1))
     app.state.chat_limits = ChatLimits(
@@ -84,10 +90,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         questions_per_day_per_tenant=settings.questions_per_day_per_tenant,
     )
     app.state.assistant = Assistant(
-        chat=build_chat(settings), searcher=app.state.searcher, limits=app.state.chat_limits
+        chat=build_chat(settings),
+        searcher=app.state.searcher,
+        limits=app.state.chat_limits,
+        budget=budget,
     )
     app.state.drafter = Drafter(
-        app.state.assistant.chat, app.state.chat_limits, app.state.assistant.slots
+        app.state.assistant.chat, app.state.chat_limits, app.state.assistant.slots, budget
     )
     app.state.workflow_limits = WorkflowLimits(
         limiter=limiter, requests_per_minute_per_user=settings.requests_per_minute_per_user

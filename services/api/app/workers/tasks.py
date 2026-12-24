@@ -11,7 +11,7 @@ from app.core.config import get_settings
 from app.infrastructure.database.engine import build_engine
 from app.infrastructure.database.session import Database
 from app.infrastructure.integrations.factory import build_connector
-from app.infrastructure.providers.factory import build_embeddings
+from app.infrastructure.providers.factory import build_budget, build_embeddings
 from app.infrastructure.queue.publisher import CeleryJobPublisher
 from app.infrastructure.storage.local import LocalFileStorage
 from app.modules.ingestion import jobs as ingestion_jobs
@@ -51,6 +51,7 @@ def _pipeline() -> IngestionPipeline:
         storage=LocalFileStorage(settings.local_storage_path),
         embedder=build_embeddings(settings),
         max_pdf_pages=settings.max_pdf_pages,
+        budget=build_budget(settings),
     )
 
 

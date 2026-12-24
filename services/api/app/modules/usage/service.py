@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.modules.usage.models import UsageRecord
+from app.modules.usage.prices import price_of
 
 
 def record(
@@ -19,6 +20,7 @@ def record(
     latency_ms: int,
     output_tokens: int = 0,
 ) -> None:
+    price = price_of(provider, model)
     session.add(
         UsageRecord(
             tenant_id=tenant_id,
@@ -29,5 +31,6 @@ def record(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             latency_ms=latency_ms,
+            cost_nano_usd=price.cost(input_tokens, output_tokens) if price else None,
         )
     )

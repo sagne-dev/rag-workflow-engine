@@ -101,6 +101,8 @@ def test_search_and_conversations_refuse_outsiders(victim: ApiUser, attacker: Ap
         ("GET", "/conversations", None),
         ("GET", path, None),
         ("DELETE", path, None),
+        ("GET", "/usage/summary", None),
+        ("GET", "/usage/events", None),
     ]:
         assert error_of(attacker.call(method, tenant_id, target, body)) == DENIED, target
         response = attacker.client.request(

@@ -60,7 +60,7 @@ Every request needs the header `X-Tenant-ID: <organization ID>`. It selects an o
 - `DELETE /documents/{document_id}` — permanent. The document disappears at once; its file and text are erased shortly afterwards.
 - `POST /documents/{document_id}/reprocess` — index a finished or failed document again. Returns `202`.
 
-Files must be PDF or UTF-8 text (`.pdf`, `.txt`, `.md`), at most 20 MB and 500 pages. A user can upload or reprocess 20 times per minute, an organization 60 times, and an organization can hold 1,000 documents. All limits are configurable. The same file cannot be added twice to one organization.
+Files must be PDF or UTF-8 text (`.pdf`, `.txt`, `.md`), at most 20 MB and 500 pages. A user can upload or reprocess 20 times per minute, an organization 60 times, and an organization can hold 1,000 documents with 1,000 MB together. All limits are configurable. The same file cannot be added twice to one organization.
 
 `status` is `queued`, `processing`, `indexed`, or `failed`. A failed document has an `error_code`:
 
@@ -73,17 +73,18 @@ Files must be PDF or UTF-8 text (`.pdf`, `.txt`, `.md`), at most 20 MB and 500 p
 | `TOO_MANY_PAGES`, `TEXT_TOO_LONG` | Over the limit. |
 | `EMBEDDING_REJECTED` | The AI provider refused the text. |
 | `PROCESSING_FAILED` | Repeated temporary failures. Reprocessing may succeed. |
+| `BUDGET_REACHED`, `SERVICE_BUDGET_REACHED` | The AI budget was used up. Reprocess the document when there is budget again. |
 
 | Status | Error codes |
 |---|---|
 | 403 | `TENANT_ACCESS_DENIED`, `PERMISSION_DENIED` |
 | 404 | `DOCUMENT_NOT_FOUND` |
-| 409 | `DOCUMENT_EXISTS`, `DOCUMENT_LIMIT_REACHED`, `DOCUMENT_BUSY` (already being processed) |
+| 409 | `DOCUMENT_EXISTS`, `DOCUMENT_LIMIT_REACHED`, `STORAGE_LIMIT_REACHED`, `DOCUMENT_BUSY` (already being processed), `BUDGET_REACHED` |
 | 413 | `FILE_TOO_LARGE`, `REQUEST_TOO_LARGE` |
 | 415 | `FILE_TYPE_NOT_SUPPORTED` |
 | 422 | `VALIDATION_ERROR`, `FILE_MISSING`, `FILE_EMPTY` |
 | 429 | `RATE_LIMITED`, with a `Retry-After` header |
-| 503 | `TEMPORARILY_UNAVAILABLE` (limits cannot be checked) |
+| 503 | `TEMPORARILY_UNAVAILABLE` (limits cannot be checked), `SERVICE_BUDGET_REACHED` |
 
 ### Search, questions and conversations
 These also need the `X-Tenant-ID` header. All four roles may use them.
@@ -131,10 +132,10 @@ A question can have 2,000 characters and a conversation 100 questions. A user ca
 |---|---|
 | 403 | `TENANT_ACCESS_DENIED` |
 | 404 | `CONVERSATION_NOT_FOUND` |
-| 409 | `CONVERSATION_FULL`, `SOURCE_DELETED` (a cited document was deleted while answering; ask again) |
+| 409 | `CONVERSATION_FULL`, `SOURCE_DELETED` (a cited document was deleted while answering; ask again), `BUDGET_REACHED` |
 | 422 | `VALIDATION_ERROR`, `QUESTION_TOO_LONG` |
 | 429 | `RATE_LIMITED`, with a `Retry-After` header |
-| 503 | `AI_UNAVAILABLE`, `ASSISTANT_BUSY`, `TEMPORARILY_UNAVAILABLE` (limits cannot be checked) |
+| 503 | `AI_UNAVAILABLE`, `ASSISTANT_BUSY`, `SERVICE_BUDGET_REACHED`, `TEMPORARILY_UNAVAILABLE` (limits cannot be checked) |
 
 ### Requests
 These also need the `X-Tenant-ID` header. Viewers may not use them. An action is something that can be requested; the list is part of the application. So far there is `report_problem`, with `title` (3–120 characters, one line), `description` (up to 5,000), and `priority` (`low`, `normal`, `high`).
@@ -178,7 +179,7 @@ Sending the same key and content again returns the same request. A user can make
 | 409 | `ACTION_OFF`, `APPROVAL_NEEDED`, `DESTINATION_CHANGED`, `IDEMPOTENCY_KEY_REUSED`, `RUN_STATUS_CHANGED` |
 | 422 | `VALIDATION_ERROR`; for drafts `QUESTION_TOO_LONG` and `DRAFT_NOT_POSSIBLE` |
 | 429 | `RATE_LIMITED`, with a `Retry-After` header |
-| 503 | `TEMPORARILY_UNAVAILABLE`; for drafts also `AI_UNAVAILABLE` and `ASSISTANT_BUSY` |
+| 503 | `TEMPORARILY_UNAVAILABLE`; for drafts also `AI_UNAVAILABLE`, `ASSISTANT_BUSY`, and `SERVICE_BUDGET_REACHED`. Drafts can also give 409 `BUDGET_REACHED` |
 
 ### Integrations
 Connections to other systems, for owners and admins, with the `X-Tenant-ID` header. No response ever contains a token.
@@ -197,9 +198,21 @@ Connections to other systems, for owners and admins, with the `X-Tenant-ID` head
 | 429 | `RATE_LIMITED` (10 attempts per minute), with a `Retry-After` header |
 | 503 | `PROVIDER_NO_ANSWER`, `TEMPORARILY_UNAVAILABLE` |
 
-### Usage (planned: Phase 7)
-- `GET /usage/summary`
-- `GET /usage/events`
+### Usage
+These also need the `X-Tenant-ID` header. Only owners and admins may use them. No response says who made a call.
+
+- `GET /usage/summary` — `month` (`YYYY-MM`, default the current one): the month's estimated cost and budget, calls for each day, calls for each kind and AI model, and the storage in use.
+- `GET /usage/events` — `month`, `limit`, `offset`: every single AI call with its kind, model, tokens, duration, and estimated cost.
+
+Costs are estimates in US dollars from the providers' price lists. `cost_usd` is null, and `unpriced_calls` above zero, where a price was unknown. Months and days are in UTC.
+
+### Budgets
+Each organization has a monthly budget, and all of them together have one as well. Once either is used up, searching, asking, AI form filling, uploading, and reprocessing are refused until the next month or a higher budget. Everything else, such as reading conversations and making requests, still works. Calls that are already running are finished, so spending can end slightly above the budget. Only the operator changes budgets.
+
+| Status | Error code | Meaning |
+|---|---|---|
+| 409 | `BUDGET_REACHED` | The organization's own budget is used up. |
+| 503 | `SERVICE_BUDGET_REACHED` | The budget of the whole platform is used up. |
 
 ## Initial role matrix
 | Capability | Owner | Admin | Member | Viewer |

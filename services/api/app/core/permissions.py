@@ -35,6 +35,8 @@ class Permission(StrEnum):
     WORKFLOWS_CONFIGURE = "workflows:configure"
     # Deciding who approves. Otherwise admins could let themselves approve.
     WORKFLOWS_SET_APPROVERS = "workflows:set_approvers"
+    # What AI use costs the organization, but not who caused it.
+    USAGE_VIEW = "usage:view"
 
 
 _PERMISSIONS: Mapping[Role, frozenset[Permission]] = {

@@ -33,6 +33,8 @@ from app.modules.llm.embeddings import (
     EmbeddingUnavailableError,
 )
 from app.modules.usage import service as usage
+from app.modules.usage.budget import Budget
+from app.modules.usage.exceptions import BudgetReachedError, ServiceBudgetReachedError
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +53,7 @@ class IngestionPipeline:
     storage: FileStorage
     embedder: EmbeddingProvider
     max_pdf_pages: int
+    budget: Budget
 
     def process(self, tenant_id: UUID, document_id: UUID) -> None:
         """Do the document's waiting work, if any. Safe to call repeatedly."""
@@ -165,6 +168,7 @@ class IngestionPipeline:
             if chunk.content_hash not in vectors
         }
         for batch in batched(missing.items(), _EMBED_BATCH):
+            self._require_budget(document)
             started = time.perf_counter()
             try:
                 result = self.embedder.embed([content for _, content in batch])
@@ -189,6 +193,15 @@ class IngestionPipeline:
                 raise EmbeddingUnavailableError("Unexpected response shape")
             for (content_hash, _), vector in zip(batch, result.vectors, strict=True):
                 vectors[content_hash] = array("f", vector)
+
+    def _require_budget(self, document: Document) -> None:
+        """Fail at once: trying again soon would not help, and a person can do it later."""
+        with self.database.transaction() as session:
+            set_tenant_context(session, document.tenant_id)
+            try:
+                self.budget.require(session, document.tenant_id)
+            except (BudgetReachedError, ServiceBudgetReachedError) as exc:
+                raise IngestionError(exc.code) from None
 
     def _fail(self, claim: Claim, code: str) -> None:
         try:

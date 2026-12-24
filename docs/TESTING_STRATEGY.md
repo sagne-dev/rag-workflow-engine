@@ -13,6 +13,8 @@ Chunking, normalization, content hashing, RRF ranking, authorization decisions, 
 ## Integration tests
 FastAPI + PostgreSQL, RLS using the runtime DB role, Alembic migrations, Redis/Celery, storage adapter, and deterministic fake AI providers.
 
+Budget tests let one organization and then the whole platform run out, and check what stops and what keeps working.
+
 ## Browser tests
 `apps/web/tests/browser` drives the built web app in a real browser against the containers. Each test creates its own organization. They cover signing in and out, ended sessions, uploading (including files over 10 MB), asking and checking quotes, invitations, what each role sees and may do, requests from asking to the finished practice ticket, AI form filling, isolation between organizations, requests from other websites, and the content policy.
 

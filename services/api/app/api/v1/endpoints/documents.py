@@ -108,6 +108,8 @@ def reprocess_document(
 ) -> DocumentResponse:
     """Index a finished or failed document again, for example after an outage."""
     document = service.reprocess_document(session, actor, document_id)
-    uploader.count_request(actor)  # Refusing here also undoes the change above.
+    # Refusing here also undoes the change above.
+    uploader.budget.require(session, actor.tenant_id)
+    uploader.count_request(actor)
     background.add_task(publisher.publish, actor.tenant_id, document_id)
     return document

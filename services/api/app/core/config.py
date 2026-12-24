@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+from decimal import Decimal
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
@@ -66,6 +67,7 @@ class Settings(_EnvSettings):
     max_upload_size_mb: int = Field(20, ge=1, le=100)
     max_pdf_pages: int = Field(500, ge=1)
     max_documents_per_tenant: int = Field(1000, ge=1)
+    max_storage_mb_per_tenant: int = Field(1000, ge=1)
     uploads_per_minute_per_user: int = Field(20, ge=1)
     uploads_per_minute_per_tenant: int = Field(60, ge=1)
     max_question_chars: int = Field(2000, ge=1, le=10_000)
@@ -73,6 +75,11 @@ class Settings(_EnvSettings):
     questions_per_minute_per_user: int = Field(10, ge=1)
     questions_per_day_per_tenant: int = Field(500, ge=1)
     requests_per_minute_per_user: int = Field(10, ge=1)
+    # Dollars for each month. Unset means 5, and in production nothing: there, the operator
+    # decides which organizations may spend money (`python -m app.commands.budgets`).
+    default_monthly_budget_usd: Decimal | None = Field(None, ge=0, le=100_000)
+    # For all organizations together. Unset means no such limit; production needs one.
+    total_monthly_budget_usd: Decimal | None = Field(None, ge=0, le=100_000)
     # Offers a practice connection that sends nothing: development and tests only.
     fake_tickets_enabled: bool = False
     # Encrypts the tokens of connections: 32 random bytes as base64. Without it, only
@@ -109,11 +116,13 @@ class Settings(_EnvSettings):
         "anthropic_api_key",
         "chat_model",
         "integration_encryption_key",
+        "default_monthly_budget_usd",
+        "total_monthly_budget_usd",
         mode="before",
     )
     @classmethod
     def _empty_is_none(cls, value: object) -> object:
-        return value or None
+        return None if value == "" else value
 
     @field_validator("integration_encryption_key")
     @classmethod
@@ -130,6 +139,12 @@ class Settings(_EnvSettings):
     def integration_key(self) -> bytes | None:
         key = self.integration_encryption_key
         return _decode_key(key) if key else None
+
+    @property
+    def tenant_budget_usd(self) -> Decimal:
+        if self.default_monthly_budget_usd is not None:
+            return self.default_monthly_budget_usd
+        return Decimal(0 if self.app_env is Environment.PRODUCTION else 5)
 
     @model_validator(mode="after")
     def _require_provider_key(self) -> Self:
@@ -159,6 +174,8 @@ class Settings(_EnvSettings):
             problems.append("EMBEDDING_PROVIDER must not be fake")
         if self.chat_provider == "fake":
             problems.append("CHAT_PROVIDER must not be fake")
+        if self.total_monthly_budget_usd is None:
+            problems.append("TOTAL_MONTHLY_BUDGET_USD must be set")
         if self.fake_tickets_enabled:
             problems.append("FAKE_TICKETS_ENABLED must be off")
         if self.log_level == "DEBUG":

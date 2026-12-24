@@ -34,6 +34,7 @@ flowchart TB
 - LLM adapters: provider interface, timeout, retry, fallback, usage capture.
 - Workflows: actions defined in code, requests, approval, execution, AI form filling.
 - Integrations: connections, encrypted tokens, and one adapter for each ticket system.
+- Usage: recording and estimating the cost of AI calls, budgets, reports.
 - Workers: long-running ingestion and workflow tasks.
 - Observability: request IDs, logs, traces, metrics, audit.
 

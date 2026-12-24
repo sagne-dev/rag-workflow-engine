@@ -9,6 +9,7 @@ from app.core.permissions import Permission
 from app.modules.chat.limits import ChatLimits
 from app.modules.retrieval.schemas import SearchRequest, SearchResponse
 from app.modules.retrieval.search import Searcher
+from app.modules.usage.budget import Budget
 
 router = APIRouter(prefix="/search", tags=["search"])
 
@@ -23,16 +24,23 @@ def get_chat_limits(request: Request) -> ChatLimits:
     return limits
 
 
+def get_budget(request: Request) -> Budget:
+    budget: Budget = request.app.state.budget
+    return budget
+
+
 @router.post("")
 def search(
     body: SearchRequest,
     access: TenantAccessDep,
     searcher: Annotated[Searcher, Depends(get_searcher)],
     limits: Annotated[ChatLimits, Depends(get_chat_limits)],
+    budget: Annotated[Budget, Depends(get_budget)],
 ) -> SearchResponse:
     """The passages that best match a text, best first."""
-    with access.transaction() as (_, actor):
+    with access.transaction() as (session, actor):
         actor.require(Permission.CHAT_USE)
+        budget.require(session, actor.tenant_id)
     limits.check_text(body.query)
     limits.count_search(actor)
     query = searcher.prepare(body.query)

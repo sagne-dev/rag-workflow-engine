@@ -40,6 +40,7 @@ TABLES = (
     "workflow_settings",
     "workflow_runs",
     "workflow_jobs",
+    "tenant_budgets",
 )
 
 
@@ -102,6 +103,8 @@ def test_settings(owner_url: URL, tmp_path_factory: pytest.TempPathFactory) -> S
             "fake_tickets_enabled": True,
             "integration_encryption_key": base64.b64encode(bytes(32)).decode(),
             "requests_per_minute_per_user": 1000,
+            "default_monthly_budget_usd": "5",
+            "total_monthly_budget_usd": "",
         }
     )
 

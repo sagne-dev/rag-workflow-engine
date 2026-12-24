@@ -43,6 +43,11 @@ def count(session: Session, tenant_id: UUID) -> int:
     return session.scalar(query) or 0
 
 
+def stored_bytes(session: Session, tenant_id: UUID) -> int:
+    query = _visible(tenant_id).with_only_columns(func.sum(Document.size_bytes))
+    return int(session.scalar(query) or 0)
+
+
 def list_page(
     session: Session, *, tenant_id: UUID, status: DocumentStatus | None, page: PageParams
 ) -> tuple[Sequence[Document], int]:

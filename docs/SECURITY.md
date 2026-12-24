@@ -60,6 +60,13 @@ Treat browser input, uploaded files, extracted text, retrieved chunks, model out
 - Conversations of a removed member stay stored, invisible to everyone. If the person rejoins, they see them again.
 - Each API process answers at most 20 questions at once, so a slow AI provider cannot block other requests.
 
+## Costs and budgets
+- A monthly budget for each organization and one for all together limit what stolen accounts, mistakes, or eager users can cost. In production a new organization starts with nothing until the operator grants a budget.
+- Budgets rest on estimated prices and are checked before each call, so simultaneous calls can go slightly over. Set a spending limit at the AI provider too.
+- Production refuses to start with an AI model whose price is unknown.
+- Owners and admins see how much was used and for what, but not by whom. The database does record who made each call.
+- The API cannot change a budget; the database refuses it.
+
 ## Requests to other systems
 - Actions exist only in code, each with a strict form. Neither the API, a document, nor AI can add or change one.
 - AI can only fill in a form, from the person's own description; it sees no documents. A person checks and sends it.

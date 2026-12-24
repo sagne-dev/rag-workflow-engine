@@ -32,7 +32,7 @@ from app.modules.ingestion.models import DocumentChunk, IngestionJob, JobKind
 from app.modules.integrations.models import Integration, Provider
 from app.modules.llm.embeddings import EMBEDDING_DIMENSIONS
 from app.modules.tenants.models import Invitation, Membership, Tenant
-from app.modules.usage.models import UsageRecord
+from app.modules.usage.models import TenantBudget, UsageRecord
 from app.modules.workflows.models import WorkflowJob, WorkflowRun, WorkflowSettings
 from app.modules.workflows.status import RunStatus
 from tests.conftest import alembic_config
@@ -208,7 +208,7 @@ def _job(org: Org, document_id: UUID) -> IngestionJob:
     return IngestionJob(tenant_id=org.tenant_id, document_id=document_id, kind=JobKind.INDEX)
 
 
-def _usage(org: Org) -> UsageRecord:
+def _usage(org: Org, cost_nano_usd: int | None = None) -> UsageRecord:
     return UsageRecord(
         tenant_id=org.tenant_id,
         user_id=org.user_id,
@@ -217,6 +217,7 @@ def _usage(org: Org) -> UsageRecord:
         model="test",
         input_tokens=1,
         latency_ms=1,
+        cost_nano_usd=cost_nano_usd,
     )
 
 
@@ -330,6 +331,27 @@ def test_citations_cannot_point_at_another_tenants_document(
     ):
         beta.open(session)
         session.add(_citation(beta, beta.message_id, alpha.document_id, position=1))
+
+
+def test_budgets_and_totals(database: Database, orgs: tuple[Org, Org], owner_url: URL) -> None:
+    """The runtime role sees its tenant's budget and one number about everyone."""
+    owner = create_engine(owner_url)
+    with Session(owner) as session, session.begin():
+        for org in orgs:
+            session.add(TenantBudget(tenant_id=org.tenant_id, monthly_nano_usd=7))
+    owner.dispose()
+    for org in orgs:
+        with database.transaction() as session:
+            org.open(session)
+            session.add(_usage(org, cost_nano_usd=5))
+    since = datetime.now(UTC) - timedelta(hours=1)
+    with database.transaction() as session:
+        assert session.scalars(select(TenantBudget.tenant_id)).all() == []
+        assert session.scalar(select(func.total_cost_since(since))) == 10
+        assert session.scalar(select(func.total_cost_since(datetime.now(UTC)))) == 0
+        assert _counts(session) == NOTHING, "Asking for the total must not open anything."
+        orgs[0].open(session)
+        assert session.scalars(select(TenantBudget.tenant_id)).all() == [orgs[0].tenant_id]
 
 
 def test_user_context_exposes_only_own_memberships(
@@ -538,6 +560,10 @@ def test_cannot_create_a_user_for_another_login(database: Database) -> None:
         "UPDATE document_chunks SET content = 'x'",
         "UPDATE ingestion_jobs SET tenant_id = gen_random_uuid()",
         "DELETE FROM usage_records",
+        "UPDATE usage_records SET cost_nano_usd = 0",
+        "INSERT INTO tenant_budgets (tenant_id, monthly_nano_usd) VALUES (gen_random_uuid(), 1)",
+        "UPDATE tenant_budgets SET monthly_nano_usd = 1",
+        "DELETE FROM tenant_budgets",
         "UPDATE conversations SET user_id = gen_random_uuid()",
         "UPDATE messages SET parts = '[]'",
         "UPDATE message_citations SET quote = 'x'",

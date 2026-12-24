@@ -37,6 +37,14 @@ class DocumentLimitError(AppError):
         super().__init__("Your organization has reached its document limit.")
 
 
+class StorageLimitError(AppError):
+    status_code = HTTPStatus.CONFLICT
+    code = "STORAGE_LIMIT_REACHED"
+
+    def __init__(self) -> None:
+        super().__init__("Your organization has no space left for this file.")
+
+
 class FileMissingError(AppError):
     status_code = HTTPStatus.UNPROCESSABLE_ENTITY
     code = "FILE_MISSING"

@@ -49,7 +49,12 @@ Constraints refuse a request decided by the person who made it, and one that run
 `run_id PK`, `tenant_id FK`, `attempts`, `claim_id`, `available_at`. As `ingestion_jobs`: a row exists while work remains, including the expiry of a waiting request, and holds only IDs and times.
 
 ### usage_records
-`id UUID PK`, `tenant_id FK`, `user_id`, `operation`, `provider`, `model`, `input_tokens`, `output_tokens`, `latency_ms`, `created_at`. The runtime role can only read and insert. Costs, labelled as estimated, come in Phase 7.
+`id UUID PK`, `tenant_id FK`, `user_id`, `operation`, `provider`, `model`, `input_tokens`, `output_tokens`, `latency_ms`, `cost_nano_usd`, `created_at`. The runtime role can only read and insert. The cost is an estimate in billionths of a US dollar, fixed when the call is made; it is null if the price was unknown.
+
+### tenant_budgets
+`tenant_id PK/FK`, `monthly_nano_usd`, `updated_at`. Only organizations with a budget of their own have a row; the others get the configured default. The runtime role can only read it. The owner role changes it through the operator command.
+
+The function `total_cost_since(since)` runs with the owner's rights and returns the summed cost of all organizations as one number. It is the only way for the runtime role to learn anything across organizations here.
 
 ### audit_events
 `id UUID PK`, `tenant_id FK`, `actor_user_id`, `action`, `resource_type`, `resource_id`, `outcome`, `request_id`, `metadata JSONB`, `created_at`. Never store raw secrets or email addresses. The runtime role can only read and insert.
@@ -68,6 +73,8 @@ erDiagram
  DOCUMENTS ||--o{ MESSAGE_CITATIONS : supports
  TENANTS ||--o{ INTEGRATIONS : connects
  TENANTS ||--o{ WORKFLOW_SETTINGS : configures
+ TENANTS ||--o{ USAGE_RECORDS : causes
+ TENANTS ||--o| TENANT_BUDGETS : "is limited by"
  TENANTS ||--o{ WORKFLOW_RUNS : owns
  INTEGRATIONS |o--o{ WORKFLOW_SETTINGS : serves
  INTEGRATIONS |o--o{ WORKFLOW_RUNS : receives

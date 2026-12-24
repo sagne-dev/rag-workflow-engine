@@ -21,6 +21,7 @@ from app.modules.llm.exceptions import AIUnavailableError
 from app.modules.llm.model_calls import ModelCall, log_unavailable, milliseconds_since
 from app.modules.llm.slots import ModelSlots
 from app.modules.tenants.access import TenantAccess
+from app.modules.usage.budget import Budget
 from app.modules.workflows import repository
 from app.modules.workflows.actions import ACTIONS, Action, ActionKey
 from app.modules.workflows.exceptions import ActionOffError, DraftNotPossibleError
@@ -44,6 +45,7 @@ class Drafter:
     chat: ChatProvider
     limits: ChatLimits
     slots: ModelSlots
+    budget: Budget
 
     def draft(self, access: TenantAccess, key: ActionKey, text: str) -> DraftResponse:
         """No database connection is held while waiting for the AI provider."""
@@ -52,6 +54,7 @@ class Drafter:
             settings = repository.get_settings(session, tenant_id=actor.tenant_id, action=key)
             if settings.integration_id is None:
                 raise ActionOffError
+            self.budget.require(session, actor.tenant_id)
         self.limits.check_text(text)
 
         with self.slots.hold():

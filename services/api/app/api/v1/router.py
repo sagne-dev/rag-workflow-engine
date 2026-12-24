@@ -13,6 +13,7 @@ from app.api.v1.endpoints import (
     members,
     search,
     tenants,
+    usage,
     workflow_runs,
     workflows,
 )
@@ -31,3 +32,4 @@ api_router.include_router(conversations.router)
 api_router.include_router(workflows.router)
 api_router.include_router(workflow_runs.router)
 api_router.include_router(integrations.router)
+api_router.include_router(usage.router)

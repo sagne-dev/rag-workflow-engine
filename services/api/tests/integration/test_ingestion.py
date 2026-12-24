@@ -13,6 +13,7 @@ from sqlalchemy import func, select, update
 
 from app.core.config import Settings
 from app.infrastructure.database.session import Database, set_tenant_context
+from app.infrastructure.providers.factory import build_budget
 from app.infrastructure.providers.fake_embeddings import FakeEmbeddings
 from app.infrastructure.queue.timing import retry_delay
 from app.infrastructure.storage.local import LocalFileStorage
@@ -97,7 +98,9 @@ def worker(client: TestClient, database: Database, test_settings: Settings) -> W
     owner = ApiUser(client, "owner")
     embedder = ScriptedEmbeddings()
     storage = LocalFileStorage(test_settings.local_storage_path)
-    pipeline = IngestionPipeline(database, storage, embedder, max_pdf_pages=3)
+    pipeline = IngestionPipeline(
+        database, storage, embedder, max_pdf_pages=3, budget=build_budget(test_settings)
+    )
     return Worker(database, embedder, pipeline, owner.create_tenant("acme"), owner)
 
 

@@ -62,6 +62,7 @@ def test_chat_provider_and_model(make_settings: SettingsFactory) -> None:
         ({"redis_url": "redis://:change_me@h:6379/0"}, "REDIS_URL"),
         ({"log_level": "DEBUG"}, "LOG_LEVEL"),
         ({"fake_tickets_enabled": True}, "FAKE_TICKETS_ENABLED"),
+        ({"total_monthly_budget_usd": ""}, "TOTAL_MONTHLY_BUDGET_USD"),
         ({"embedding_provider": "fake"}, "EMBEDDING_PROVIDER"),
         ({"chat_provider": "fake"}, "CHAT_PROVIDER"),
         ({"auth_issuer_url": "http://login.test"}, "AUTH_ISSUER_URL"),
@@ -77,6 +78,7 @@ def test_unsafe_production_is_rejected(
         "embedding_provider": "openai",
         "chat_provider": "openai",
         "openai_api_key": "s3cret",
+        "total_monthly_budget_usd": "50",
     }
     make_settings(**safe)
     with pytest.raises(ValidationError, match=problem):

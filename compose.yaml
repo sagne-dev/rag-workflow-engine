@@ -8,6 +8,8 @@ x-runtime-env: &runtime-env
   APP_ENV: ${APP_ENV:-development}
   APP_NAME: ${APP_NAME:-rag-workflow-engine}
   LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  DEFAULT_MONTHLY_BUDGET_USD: ${DEFAULT_MONTHLY_BUDGET_USD:-}
+  TOTAL_MONTHLY_BUDGET_USD: ${TOTAL_MONTHLY_BUDGET_USD:-}
   WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
   DATABASE_URL: postgresql+psycopg://app_user:${APP_USER_PASSWORD:?copy .env.example to .env}@postgres:5432/rag_engine
   REDIS_URL: redis://redis:6379/0
@@ -30,6 +32,7 @@ x-runtime-env: &runtime-env
   INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY:-}
   MAX_QUESTION_CHARS: ${MAX_QUESTION_CHARS:-2000}
   MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-20}
+  MAX_STORAGE_MB_PER_TENANT: ${MAX_STORAGE_MB_PER_TENANT:-1000}
 
 services:
   postgres:

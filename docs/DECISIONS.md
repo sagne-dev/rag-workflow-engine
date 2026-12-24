@@ -99,3 +99,6 @@
 
 ## ADR-033 — AI fills in forms only
 **Status:** Accepted, implemented in Phase 6. The AI has no tools, sees only the person's description, and returns a filled-in form that passes the same checks as any other. Because a person sends it and another approves it, a misleading text can at worst produce a bad draft.
+
+## ADR-034 — Budgets in estimated dollars
+**Status:** Accepted, implemented in Phase 7. Every AI call stores its estimated cost, computed from a price list in the code, so later price changes do not rewrite the past. Before a call, the month's sum is compared with the organization's budget and the platform's. Nothing is reserved in advance: that would need cleaning up after crashes, and the possible excess is a few calls. Only the operator sets budgets, with a command that uses the schema owner's database role, because there is no billing and organizations must not raise their own limit.
