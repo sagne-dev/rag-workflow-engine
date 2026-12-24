@@ -6,6 +6,9 @@
 # Local data
 .data/
 
+# Production server
+/infra/production/.lock/
+
 # Python
 .venv/
 __pycache__/
