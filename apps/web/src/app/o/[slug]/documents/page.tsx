@@ -11,6 +11,7 @@ import { UploadPanel } from "@/features/documents/upload-panel";
 import { getOrganizationForPage } from "@/features/organizations/queries";
 import { may } from "@/features/organizations/types";
 import { forPage, signInPath } from "@/lib/api-client/for-page";
+import { getConfig } from "@/lib/config";
 import { pageNumber, single } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Documents" };
@@ -38,7 +39,9 @@ export default async function DocumentsPage({
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-semibold">Documents</h1>
-      {mayUpload && <UploadPanel slug={organization.slug} />}
+      {mayUpload && (
+        <UploadPanel slug={organization.slug} maxMegabytes={getConfig().MAX_UPLOAD_SIZE_MB} />
+      )}
       <nav aria-label="Filter by status" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
         {[undefined, ...STATUSES].map((option) => (
           <Link

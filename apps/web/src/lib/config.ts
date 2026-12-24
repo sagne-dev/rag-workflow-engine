@@ -19,6 +19,8 @@ const configSchema = z.object({
     .transform((value) => Buffer.from(value, "base64"))
     .refine((key) => key.length === 32, "must be 32 bytes in base64"),
   REDIS_URL: z.string().min(1),
+  /** The same value as the API's, which has the last word. */
+  MAX_UPLOAD_SIZE_MB: z.coerce.number().int().positive().default(20),
 });
 
 export type Config = z.infer<typeof configSchema>;

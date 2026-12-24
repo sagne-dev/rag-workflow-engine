@@ -13,7 +13,7 @@ interface Upload {
   error?: string;
 }
 
-export function UploadPanel({ slug }: { slug: string }) {
+export function UploadPanel({ slug, maxMegabytes }: { slug: string; maxMegabytes: number }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const nextKey = useRef(0);
@@ -36,6 +36,11 @@ export function UploadPanel({ slug }: { slug: string }) {
       queue.current = queue.current.then(async () => {
         update(key, { state: "sending" });
         try {
+          // Asked before sending: the API may refuse a large file by closing the
+          // connection, and the browser then cannot tell why.
+          if (file.size > maxMegabytes * 1024 * 1024) {
+            throw new Error(`The file is larger than ${maxMegabytes} MB.`);
+          }
           await uploadFile(slug, file, (progress) => update(key, { progress }));
           update(key, { state: "done", progress: 1 });
           router.refresh();
@@ -76,7 +81,7 @@ export function UploadPanel({ slug }: { slug: string }) {
           }}
         />
         <Button onClick={() => input.current?.click()}>Upload files</Button>
-        <p className="text-sm text-muted">or drop them here. PDF or text files.</p>
+        <p className="text-sm text-muted">or drop them here. PDF or text files, up to {maxMegabytes} MB each.</p>
       </div>
       {uploads.length > 0 && (
         <ul aria-live="polite" className="flex flex-col gap-2 text-sm">

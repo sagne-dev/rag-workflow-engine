@@ -48,7 +48,7 @@ test("large files arrive whole, and too large ones are explained", async ({ page
   await upload(page, { name: "huge.txt", mimeType: "text/plain", buffer: megabytes(21) });
   const panel = page.getByRole("region", { name: "Upload" });
   await expect(panel).toContainText("Not uploaded", { timeout: 20_000 });
-  await expect(panel).toContainText(/large|20 MB/i);
+  await expect(panel).toContainText("The file is larger than 20 MB.");
 });
 
 test("uploads from other websites are refused", async ({ page }) => {
