@@ -31,6 +31,9 @@ const FAILURES: Record<string, string> = {
   TOO_MANY_PAGES: "This document has too many pages. Split it into smaller files.",
   TEXT_TOO_LONG: "This document contains too much text. Split it into smaller files.",
   EMBEDDING_REJECTED: "The AI provider did not accept this text.",
+  BUDGET_REACHED:
+    "The AI budget of this organization was used up. Process it again when there is budget.",
+  SERVICE_BUDGET_REACHED: "This service has used up its AI budget. Process it again later.",
 };
 
 export function describeDocumentFailure(code: string | null): string {
@@ -40,5 +43,6 @@ export function describeDocumentFailure(code: string | null): string {
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 ** 2) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  const megabytes = bytes / 1024 ** 2;
+  return `${megabytes.toLocaleString("en-US", { maximumFractionDigits: 1 })} MB`;
 }

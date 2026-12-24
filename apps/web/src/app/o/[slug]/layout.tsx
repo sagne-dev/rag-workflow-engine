@@ -28,6 +28,7 @@ export default async function OrganizationLayout({ children, params }: LayoutPro
       ? [{ href: `${base}/requests`, label: "Requests", waiting: toDecide }]
       : []),
     ...(may(organization, "members:view") ? [{ href: `${base}/members`, label: "Members" }] : []),
+    ...(may(organization, "usage:view") ? [{ href: `${base}/usage`, label: "Usage" }] : []),
     { href: `${base}/settings`, label: "Settings" },
   ];
   return (

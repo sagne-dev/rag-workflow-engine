@@ -21,7 +21,8 @@ export type Permission =
   | "workflows:view_all"
   | "workflows:approve"
   | "workflows:configure"
-  | "workflows:set_approvers";
+  | "workflows:set_approvers"
+  | "usage:view";
 
 export const organizationSchema = z.object({
   id: z.uuid(),

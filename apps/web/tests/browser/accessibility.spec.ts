@@ -108,3 +108,13 @@ test("requests are accessible", async ({ page }, info) => {
   await expect(page.getByRole("link", { name: "The door" })).toBeVisible();
   await check(page, "requests", info);
 });
+
+test("usage is accessible", async ({ page }, info) => {
+  await signIn(page, "alice");
+  const address = await createOrganization(page, "Brightwater Museum");
+  await uploadText(page, "visitor-handbook.txt", "The museum opens at nine.");
+  await page.goto(`${address}/usage`);
+  await page.getByText("Show as a table").click();
+  await expect(page.getByRole("table", { name: "Use per day" })).toBeVisible();
+  await check(page, "usage", info);
+});

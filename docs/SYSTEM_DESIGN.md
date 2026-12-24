@@ -24,7 +24,7 @@ flowchart TB
 ```
 
 ## Components
-- Web: sign-in and sessions, organizations, documents, chat with citations, requests, members, settings. Usage pages follow in Phase 7.
+- Web: sign-in and sessions, organizations, documents, chat with citations, requests, members, usage, settings.
 - API: authentication, tenant membership, validation, authorization, orchestration.
 - Identity: users, tenants, memberships, roles, invitations.
 - Documents: upload, metadata, lifecycle, storage references.

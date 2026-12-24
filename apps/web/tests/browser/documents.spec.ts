@@ -44,7 +44,7 @@ test("large files arrive whole, and too large ones are explained", async ({ page
 
   // More than the 10 MB at which Next.js would cut off a request seen by its proxy.
   await upload(page, { name: "large.txt", mimeType: "text/plain", buffer: megabytes(15) });
-  await expect(page.getByText("15.0 MB")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("15 MB")).toBeVisible({ timeout: 20_000 });
   await upload(page, { name: "huge.txt", mimeType: "text/plain", buffer: megabytes(21) });
   const panel = page.getByRole("region", { name: "Upload" });
   await expect(panel).toContainText("Not uploaded", { timeout: 20_000 });
