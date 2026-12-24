@@ -17,6 +17,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.permissions import Permission, TenantActor
+from app.core.telemetry import count_job
 from app.infrastructure.database.session import Database, set_tenant_context
 from app.infrastructure.queue.timing import retry_delay
 from app.modules.audit import service as audit
@@ -70,18 +71,22 @@ class WorkflowRunner:
                 return
             ticket = self._look_or_create(claim, run, integration)
             self._succeed(claim, ticket)
+            count_job("request", "done")
         except ClaimLostError:
             logger.info("Job was superseded", extra=log)
         except RunFailedError as exc:
             logger.warning("Request failed", extra={**log, "error_code": exc.code})
+            count_job("request", exc.code)
             self._settle(claim, RunStatus.FAILED, exc.code)
         except _UncertainError as exc:
             logger.warning("Request unclear", extra={**log, "error_code": exc.code})
+            count_job("request", exc.code)
             self._settle(claim, RunStatus.UNCLEAR, exc.code)
         except Exception as exc:
             # The type only: a message could quote the request or a token.
             cause = type(exc.__cause__ or exc).__name__
             logger.warning("Job will be retried", extra={**log, "error_type": cause})
+            count_job("request", "interrupted")
             self._retry(claim, exc.retry_after if isinstance(exc, TicketSystemBusyError) else 0)
 
     def _start(

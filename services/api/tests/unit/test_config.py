@@ -67,6 +67,7 @@ def test_chat_provider_and_model(make_settings: SettingsFactory) -> None:
         ({"chat_provider": "fake"}, "CHAT_PROVIDER"),
         ({"auth_issuer_url": "http://login.test"}, "AUTH_ISSUER_URL"),
         ({"auth_jwks_url": "http://login.test/keys"}, "AUTH_JWKS_URL"),
+        ({"otel_exporter_otlp_endpoint": "http://m.test"}, "OTEL_EXPORTER_OTLP_ENDPOINT"),
     ],
 )
 def test_unsafe_production_is_rejected(

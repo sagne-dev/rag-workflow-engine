@@ -102,3 +102,6 @@
 
 ## ADR-034 — Budgets in estimated dollars
 **Status:** Accepted, implemented in Phase 7. Every AI call stores its estimated cost, computed from a price list in the code, so later price changes do not rewrite the past. Before a call, the month's sum is compared with the organization's budget and the platform's. Nothing is reserved in advance: that would need cleaning up after crashes, and the possible excess is a few calls. Only the operator sets budgets, with a command that uses the schema owner's database role, because there is no billing and organizations must not raise their own limit.
+
+## ADR-035 — Metrics without traces
+**Status:** Accepted, implemented in Phase 7. OpenTelemetry sends metrics to any compatible service, and nothing else. Traces would contain addresses with IDs, and error logs could quote documents; for one server, the logs on the server with their request IDs are enough. The API measures waiting jobs itself, so a stopped worker is noticed. Langfuse was dropped: it would store questions and answers a second time and needs more memory than the whole platform.

@@ -4,8 +4,9 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.telemetry import count_ai_call
 from app.modules.usage.models import UsageRecord
-from app.modules.usage.prices import price_of
+from app.modules.usage.prices import price_of, to_usd
 
 
 def record(
@@ -21,6 +22,7 @@ def record(
     output_tokens: int = 0,
 ) -> None:
     price = price_of(provider, model)
+    cost = price.cost(input_tokens, output_tokens) if price else None
     session.add(
         UsageRecord(
             tenant_id=tenant_id,
@@ -31,6 +33,13 @@ def record(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             latency_ms=latency_ms,
-            cost_nano_usd=price.cost(input_tokens, output_tokens) if price else None,
+            cost_nano_usd=cost,
         )
+    )
+    count_ai_call(
+        operation=operation,
+        provider=provider,
+        model=model,
+        seconds=latency_ms / 1000,
+        cost_usd=to_usd(cost or 0),
     )

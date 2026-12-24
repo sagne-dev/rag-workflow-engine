@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.infrastructure.database.session import set_job_dispatch_context
+from app.infrastructure.queue.backlog import Backlog, measure_backlog
 from app.infrastructure.queue.timing import LEASE
 from app.modules.workflows.exceptions import ClaimLostError
 from app.modules.workflows.models import WorkflowJob, WorkflowRun
@@ -91,3 +92,7 @@ def list_due(session: Session, *, limit: int) -> Sequence[Row[UUID, UUID]]:
         .order_by(WorkflowJob.available_at)
         .limit(limit)
     ).all()
+
+
+def backlog(session: Session) -> Backlog:
+    return measure_backlog(session, WorkflowJob.available_at)

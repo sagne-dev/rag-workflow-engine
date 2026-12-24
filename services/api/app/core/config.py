@@ -80,6 +80,9 @@ class Settings(_EnvSettings):
     default_monthly_budget_usd: Decimal | None = Field(None, ge=0, le=100_000)
     # For all organizations together. Unset means no such limit; production needs one.
     total_monthly_budget_usd: Decimal | None = Field(None, ge=0, le=100_000)
+    # Where to send metrics, and the access token as `name=value`. Unset sends nothing.
+    otel_exporter_otlp_endpoint: str | None = None
+    otel_exporter_otlp_headers: SecretStr | None = None
     # Offers a practice connection that sends nothing: development and tests only.
     fake_tickets_enabled: bool = False
     # Encrypts the tokens of connections: 32 random bytes as base64. Without it, only
@@ -105,10 +108,11 @@ class Settings(_EnvSettings):
             raise ValueError("WEB_ORIGIN must be one explicit http(s) origin")
         return value.rstrip("/")
 
-    @field_validator("auth_issuer_url", "auth_jwks_url")
+    @field_validator("auth_issuer_url", "auth_jwks_url", "otel_exporter_otlp_endpoint")
     @classmethod
-    def _check_auth_url(cls, value: str) -> str:
-        TypeAdapter(HttpUrl).validate_python(value)
+    def _check_url(cls, value: str | None) -> str | None:
+        if value is not None:
+            TypeAdapter(HttpUrl).validate_python(value)
         return value  # Unchanged: the issuer must match the token claim exactly.
 
     @field_validator(
@@ -118,6 +122,8 @@ class Settings(_EnvSettings):
         "integration_encryption_key",
         "default_monthly_budget_usd",
         "total_monthly_budget_usd",
+        "otel_exporter_otlp_endpoint",
+        "otel_exporter_otlp_headers",
         mode="before",
     )
     @classmethod
@@ -163,8 +169,8 @@ class Settings(_EnvSettings):
         problems = []
         if not self.web_origin.startswith("https://"):
             problems.append("WEB_ORIGIN must use https")
-        for name in ("auth_issuer_url", "auth_jwks_url"):
-            if not getattr(self, name).startswith("https://"):
+        for name in ("auth_issuer_url", "auth_jwks_url", "otel_exporter_otlp_endpoint"):
+            if not (getattr(self, name) or "https://").startswith("https://"):
                 problems.append(f"{name.upper()} must use https")
         if _PLACEHOLDER in self.database_url.get_secret_value():
             problems.append("DATABASE_URL still contains the placeholder password")

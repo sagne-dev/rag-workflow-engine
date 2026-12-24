@@ -90,7 +90,7 @@ Only `app/infrastructure/database/session.py` sets these transaction-local setti
 | `app.user_id` | user resolution | reading the caller's memberships and organizations; together with `app.tenant_id`, their conversations |
 | `app.tenant_id` | membership check, or a valid invitation | that tenant's data |
 | `app.invitation_hash` | receiving an invitation token | reading that one invitation |
-| `app.job_dispatch` | nothing; used only by the scheduler's task | reading the job lists of every tenant |
+| `app.job_dispatch` | nothing; used only for sending waiting jobs and counting them | reading the job lists of every tenant |
 
 ## RLS pattern
 Enable and force RLS on tenant-owned tables. Example policy (adapt to actual runtime role and transaction setup):

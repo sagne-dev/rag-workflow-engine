@@ -88,6 +88,11 @@ Treat browser input, uploaded files, extracted text, retrieved chunks, model out
 - Only `https://api.github.com` is called. Redirects are not followed, and no address comes from users. Links to tickets must lead to `https://github.com`.
 - Removing a connection erases its token here, but it stays valid at GitHub: revoke it there as well.
 
+## Monitoring
+- With `OTEL_EXPORTER_OTLP_ENDPOINT`, metrics go to the monitoring service you choose: durations and results of requests, jobs, and AI calls, and the state of the budget and disk. Without it, nothing is sent.
+- Labels are limited to a short list of kinds, such as the address pattern without IDs. Names, organizations, questions, answers, document text, and tokens are not among them, and a test checks what is really sent.
+- Logs stay on the server. They contain addresses with IDs, but no texts.
+
 ## Privacy and operations
 - Minimize PII.
 - Redact sensitive values where appropriate before external model calls.

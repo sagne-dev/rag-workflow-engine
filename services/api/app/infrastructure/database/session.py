@@ -46,7 +46,7 @@ def set_tenant_context(session: Session, tenant_id: UUID) -> None:
 
 
 def set_job_dispatch_context(session: Session) -> None:
-    """Expose the IDs of waiting jobs in every tenant. Only for the job dispatcher."""
+    """Expose the IDs of waiting jobs in every tenant. Only for sending and counting them."""
     _set_local(session, "job_dispatch", "on")
 
 

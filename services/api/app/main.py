@@ -12,6 +12,7 @@ from app.core.config import Environment, Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import REQUEST_ID_HEADER, BodyLimitMiddleware, RequestContextMiddleware
+from app.core.telemetry import request_telemetry, start_telemetry
 from app.infrastructure.auth.token_verifier import JwksKeySource, TokenVerifier
 from app.infrastructure.database.engine import build_engine, check_database
 from app.infrastructure.database.session import Database
@@ -26,6 +27,7 @@ from app.modules.chat.assistant import Assistant
 from app.modules.chat.limits import ChatLimits
 from app.modules.documents.upload import DocumentUploader, UploadLimits
 from app.modules.integrations.setup import ConnectionSetup
+from app.modules.monitoring.gauges import Gauges
 from app.modules.retrieval.search import Searcher
 from app.modules.usage.reports import UsageReports
 from app.modules.workflows.drafting import Drafter
@@ -38,6 +40,7 @@ _MIB = 1024 * _KIB
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
+    stop_telemetry = start_telemetry(settings, "api")
 
     # Both clients connect lazily, so the app starts while dependencies are down.
     engine = build_engine(settings)
@@ -46,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
+        stop_telemetry()
         engine.dispose()
         redis.close()
 
@@ -53,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title=settings.app_name,
         lifespan=lifespan,
+        telemetry=request_telemetry(settings, f"{api_router.prefix}/health"),
         docs_url=None if is_production else "/docs",
         redoc_url=None,
         openapi_url=None if is_production else "/openapi.json",
@@ -79,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         limits=upload_limits,
         budget=budget,
     )
+    Gauges(app.state.database, budget, settings.local_storage_path).register()
     app.state.usage_reports = UsageReports(budget, upload_limits)
     # Someone is waiting for this one, so it gives up sooner than the worker does.
     app.state.searcher = Searcher(build_embeddings(settings, timeout=10, max_retries=1))

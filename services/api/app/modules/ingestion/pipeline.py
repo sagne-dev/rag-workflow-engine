@@ -16,6 +16,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import Session
 
+from app.core.telemetry import count_job
 from app.infrastructure.database.session import Database, set_tenant_context
 from app.infrastructure.queue.timing import retry_delay
 from app.infrastructure.storage.base import FileStorage
@@ -69,15 +70,18 @@ class IngestionPipeline:
                 raise IngestionError("PROCESSING_FAILED")
             else:
                 self._index(claim, document)
+            count_job(claim.kind, "done")
         except ClaimLostError:
             logger.info("Job was superseded", extra=log)
         except IngestionError as exc:
             logger.warning("Document failed", extra={**log, "error_code": exc.code})
+            count_job(claim.kind, exc.code)
             self._fail(claim, exc.code)
         except Exception as exc:
             # The type only: a message could quote the document.
             cause = type(exc.__cause__ or exc).__name__
             logger.warning("Job will be retried", extra={**log, "error_type": cause})
+            count_job(claim.kind, "interrupted")
             self._retry(claim)
 
     def _start(self, tenant_id: UUID, document_id: UUID) -> tuple[Claim, Document] | None:

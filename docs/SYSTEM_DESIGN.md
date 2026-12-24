@@ -36,7 +36,7 @@ flowchart TB
 - Integrations: connections, encrypted tokens, and one adapter for each ticket system.
 - Usage: recording and estimating the cost of AI calls, budgets, reports.
 - Workers: long-running ingestion and workflow tasks.
-- Observability: request IDs, logs, traces, metrics, audit.
+- Observability: request IDs, logs, metrics, audit.
 
 ## Web requests
 1. The browser talks only to the web server and identifies itself with a session cookie.
