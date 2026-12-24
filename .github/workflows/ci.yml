@@ -100,7 +100,7 @@ jobs:
       REHEARSAL: 1
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck --exclude=SC1091 infra/production/*.sh infra/production/rehearsal/*.sh
+      - run: shellcheck --external-sources infra/production/*.sh infra/production/rehearsal/*.sh
       - run: docker build --tag ghcr.io/sagne-dev/rag-workflow-api:rehearsal services/api
       - run: docker build --tag ghcr.io/sagne-dev/rag-workflow-web:rehearsal apps/web
       - run: bash infra/production/rehearsal/start.sh rehearsal

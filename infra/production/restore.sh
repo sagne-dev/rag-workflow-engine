@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Replaces ALL data on this server with a backup.
 # Usage: restore.sh list | restore.sh latest | restore.sh <ID from the list>
+# shellcheck source=infra/production/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 snapshot=${1:?Usage: restore.sh list, latest, or an ID from the list}
@@ -22,6 +23,7 @@ restic restore "$snapshot:/data" --host production --target /data --include /upl
 load_databases nightly
 in_staging "rm -rf /staging/nightly"
 # Sign-ins and waiting messages belong to the replaced data. Jobs are in the database.
+# shellcheck disable=SC2016 # The container fills in its own password.
 dc exec -T redis sh -c 'REDISCLI_AUTH=$REDIS_PASSWORD redis-cli flushall' >/dev/null
 dc up --detach --wait
 echo "Restored in $SECONDS seconds. Everyone has to sign in again."

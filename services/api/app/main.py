@@ -84,7 +84,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         limits=upload_limits,
         budget=budget,
     )
-    Gauges(app.state.database, budget, settings.local_storage_path).register()
+    if settings.otel_exporter_otlp_endpoint is not None:
+        # OpenTelemetry keeps only the first gauge of each name in a process.
+        Gauges(app.state.database, budget, settings.local_storage_path).register()
     app.state.usage_reports = UsageReports(budget, upload_limits)
     # Someone is waiting for this one, so it gives up sooner than the worker does.
     app.state.searcher = Searcher(build_embeddings(settings, timeout=10, max_retries=1))

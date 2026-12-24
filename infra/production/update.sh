@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Backs up, installs a version, and checks it. If the new version does not work, the
 # previous one returns with its data. Usage: update.sh v1.2.0
+# shellcheck source=infra/production/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 use() { # version, commit

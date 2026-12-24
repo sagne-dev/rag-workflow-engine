@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Copies databases and files, encrypted, to the backup storage and removes copies older
 # than 30 days. Run it every night; docs/OPERATIONS.md shows how.
+# shellcheck source=infra/production/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 [[ -n ${LOCK_HELD:-} ]] || only_one_at_a_time
