@@ -89,7 +89,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         Gauges(app.state.database, budget, settings.local_storage_path).register()
     app.state.usage_reports = UsageReports(budget, upload_limits)
     # Someone is waiting for this one, so it gives up sooner than the worker does.
-    app.state.searcher = Searcher(build_embeddings(settings, timeout=10, max_retries=1))
+    app.state.searcher = Searcher(
+        build_embeddings(settings, timeout=10, max_retries=1, max_pause=10)
+    )
     app.state.chat_limits = ChatLimits(
         limiter=limiter,
         max_question_chars=settings.max_question_chars,

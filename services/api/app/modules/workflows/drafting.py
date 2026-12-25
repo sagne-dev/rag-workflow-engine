@@ -16,7 +16,12 @@ from pydantic import ValidationError
 from app.core.permissions import Permission
 from app.modules.chat.limits import ChatLimits
 from app.modules.llm import model_calls
-from app.modules.llm.chat import ChatProvider, ChatReplyUnusableError, ChatUnavailableError
+from app.modules.llm.chat import (
+    ChatLimitReachedError,
+    ChatProvider,
+    ChatReplyUnusableError,
+    ChatUnavailableError,
+)
 from app.modules.llm.exceptions import AIUnavailableError
 from app.modules.llm.model_calls import ModelCall, log_unavailable, milliseconds_since
 from app.modules.llm.slots import ModelSlots
@@ -91,5 +96,5 @@ class Drafter:
             tokens = exc.input_tokens, exc.output_tokens
         except ChatUnavailableError as exc:
             log_unavailable(exc)
-            raise AIUnavailableError from exc
+            raise AIUnavailableError(limit_reached=isinstance(exc, ChatLimitReachedError)) from exc
         return form, ModelCall("draft", *tokens, milliseconds_since(started))

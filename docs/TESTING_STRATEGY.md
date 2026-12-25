@@ -53,7 +53,7 @@ Components and helpers with rules of their own have unit tests in `apps/web/test
 `services/api/tests/evaluation` holds 31 questions about the documents of a made-up company, six of which the documents do not answer. Twenty nearly identical office guides make search work for its result. One document tries to give the AI orders, and two questions are follow-ups.
 
 - `test_search_quality.py` runs with the other tests. It checks that search finds the right documents, using only the local stand-ins. It says nothing about answer quality.
-- `uv run pytest -s tests/evaluation/measure_answers.py` grades the providers set in `.env`: expected facts, cited documents, admitting not to know, ignoring hostile text, seconds, and tokens. The target is 90 percent. It costs money and never runs by itself. Repeat it after changing a model, the instructions, or search.
+- `uv run pytest -s tests/evaluation/measure_answers.py` grades the providers set in `.env`: expected facts, cited documents, admitting not to know, ignoring hostile text, seconds, and tokens. The target is 90 percent. It never runs by itself: OpenAI and Anthropic cost money, and Gemini's free plan has a daily limit, after which it can continue the next day. Repeat it after changing a model, the instructions, or search.
 
 The grading compares fixed facts and does not use a second AI as judge. The questions are few and simple, so a good result does not prove quality on real documents.
 

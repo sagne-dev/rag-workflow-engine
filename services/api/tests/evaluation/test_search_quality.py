@@ -10,8 +10,10 @@ from app.core.config import Settings
 from app.infrastructure.database.session import Database
 from app.infrastructure.providers.fake_chat import FakeChat
 from app.infrastructure.providers.fake_embeddings import FakeEmbeddings
+from app.modules.llm.chat import ChatLimitReachedError
 from tests.evaluation.corpus import CASES, DOCUMENTS
 from tests.evaluation.evaluate import evaluate, load_corpus, report
+from tests.scripted_chat import ScriptedChat, answer
 
 pytestmark = pytest.mark.integration
 
@@ -28,6 +30,10 @@ def test_search_finds_the_right_documents_among_similar_ones(
         if not result.found_sources and not result.case.needs_meaning
     ]
     assert missed == []
+    # A reached limit stops the run, and what was graded before is kept.
+    simple = [case for case in CASES if not case.earlier][:3]
+    chat = ScriptedChat([answer(), ChatLimitReachedError()])
+    assert len(evaluate(library, chat, cases=simple, at_once=1)) == 1
     # Real quotes only: even a model that understands nothing cannot get past the check.
     assert not any("unverified" in problem for result in results for problem in result.problems)
 

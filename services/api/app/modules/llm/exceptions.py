@@ -9,8 +9,12 @@ class AIUnavailableError(AppError):
     status_code = HTTPStatus.SERVICE_UNAVAILABLE
     code = "AI_UNAVAILABLE"
 
-    def __init__(self) -> None:
-        super().__init__("The AI service did not respond properly. Try again shortly.")
+    def __init__(self, *, limit_reached: bool = False) -> None:
+        super().__init__(
+            "The AI service has reached its usage limit. Try again later."
+            if limit_reached
+            else "The AI service did not respond properly. Try again shortly."
+        )
 
 
 class AssistantBusyError(AppError):

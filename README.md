@@ -101,14 +101,21 @@ By default local stand-ins replace the AI: search matches only shared words, and
 - **Search by meaning:** `EMBEDDING_PROVIDER=openai` and `OPENAI_API_KEY`. All document text is sent to OpenAI. Reprocess existing documents afterwards: embeddings of different models cannot be compared.
 - **Written answers:** `CHAT_PROVIDER=openai`, or `CHAT_PROVIDER=anthropic` with `ANTHROPIC_API_KEY` and `CHAT_MODEL`. Each question, the recent part of its conversation, and up to eight passages are sent to that company. When someone lets AI fill in a request form, their description is sent too.
 
-You pay the provider for both.
+You pay OpenAI and Anthropic for this. **Google Gemini is free** and can do both:
+
+1. Create an API key in [Google AI Studio](https://aistudio.google.com). Leave billing off, so nothing can be charged.
+2. Set `EMBEDDING_PROVIDER=gemini`, `CHAT_PROVIDER=gemini`, `CHAT_MODEL=` (empty), and `GEMINI_API_KEY` in `.env`.
+
+On the free plan Google may use what is sent to improve its products, and people may read it: **never use private documents.** Google's terms also require an age of 18 and forbid the free plan for apps offered to users in the EEA, Switzerland, or the UK. It allows only a limited number of requests per minute and day, shown in AI Studio. When it is reached, questions fail with a message and large documents may not finish processing.
 
 ### Measure answer quality
-With both providers set in `.env`, this asks 31 questions about a made-up company and grades the answers. It costs money, usually well under one dollar. From `services/api`:
+With both providers set in `.env`, this asks 31 questions about a made-up company and grades the answers. With OpenAI or Anthropic it costs money, usually well under one dollar. With Gemini it is free but slower, because it asks one question at a time. From `services/api`:
 
 ```powershell
 uv run pytest -s tests/evaluation/measure_answers.py
 ```
+
+If Gemini's daily limit stops it, it prints how to continue the next day.
 
 ## Run on a server
 [Operations](docs/OPERATIONS.md) explains what you need, the installation, updates, backups, and what to do when something fails.

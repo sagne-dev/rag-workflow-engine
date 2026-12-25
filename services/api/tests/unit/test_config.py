@@ -54,6 +54,34 @@ def test_chat_provider_and_model(make_settings: SettingsFactory) -> None:
     assert (build_chat(anthropic).name, build_chat(anthropic).model) == ("anthropic", "some-model")
 
 
+def test_gemini_does_both_jobs_with_one_key(make_settings: SettingsFactory) -> None:
+    for job in ("chat_provider", "embedding_provider"):
+        with pytest.raises(ValidationError, match="GEMINI_API_KEY"):
+            make_settings(**{job: "gemini"}, gemini_api_key="")
+    settings = make_settings(
+        chat_provider="gemini", embedding_provider="gemini", gemini_api_key="s3cret"
+    )
+    assert "s3cret" not in repr(settings)
+    chat = build_chat(settings)
+    assert (chat.name, chat.model) == ("gemini", "gemini-3.8-flash")
+    assert build_embeddings(settings).name == "gemini"
+
+
+def test_gemini_in_production_needs_consent(make_settings: SettingsFactory) -> None:
+    values = {
+        "app_env": "production",
+        "web_origin": "https://app.example.com",
+        "embedding_provider": "gemini",
+        "chat_provider": "gemini",
+        "gemini_api_key": "s3cret",
+        "total_monthly_budget_usd": "0",
+    }
+    with pytest.raises(ValidationError, match="GEMINI_ALLOWED_IN_PRODUCTION"):
+        make_settings(**values)
+    settings = make_settings(**values, gemini_allowed_in_production="true")
+    assert build_chat(settings).name == "gemini"
+
+
 @pytest.mark.parametrize(
     ("override", "problem"),
     [

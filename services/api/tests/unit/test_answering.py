@@ -9,7 +9,11 @@ from app.infrastructure.providers.fake_chat import FakeChat
 from app.modules.chat.answering import Answerer
 from app.modules.chat.models import Outcome
 from app.modules.chat.prompts import answer_prompt
-from app.modules.llm.chat import ChatReplyUnusableError, ChatUnavailableError
+from app.modules.llm.chat import (
+    ChatLimitReachedError,
+    ChatReplyUnusableError,
+    ChatUnavailableError,
+)
 from app.modules.llm.exceptions import AIUnavailableError
 from app.modules.retrieval.schemas import Passage
 from tests.scripted_chat import ScriptedChat, answer, statement
@@ -106,6 +110,11 @@ def test_without_passages_the_provider_is_not_asked() -> None:
 def test_an_outage_is_reported_as_such() -> None:
     with pytest.raises(AIUnavailableError):
         Answerer(ScriptedChat([ChatUnavailableError()])).answer("Q?", PASSAGES)
+
+
+def test_a_reached_limit_asks_for_more_patience() -> None:
+    with pytest.raises(AIUnavailableError, match="usage limit"):
+        Answerer(ScriptedChat([ChatLimitReachedError()])).answer("Q?", PASSAGES)
 
 
 def test_an_outage_during_the_retry_keeps_the_cost_of_the_first_attempt() -> None:

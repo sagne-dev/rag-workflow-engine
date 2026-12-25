@@ -56,13 +56,16 @@ class Settings(_EnvSettings):
     auth_audience: str = Field(min_length=1)
     auth_jwks_url: str
     # `fake` needs no key and understands no meaning: development and tests only.
-    embedding_provider: Literal["fake", "openai"] = "fake"
-    chat_provider: Literal["fake", "openai", "anthropic"] = "fake"
+    embedding_provider: Literal["fake", "openai", "gemini"] = "fake"
+    chat_provider: Literal["fake", "openai", "anthropic", "gemini"] = "fake"
     # Unset means the provider's default; Anthropic has none, so it must be chosen.
     chat_model: str | None = None
     chat_effort: Literal["low", "medium", "high"] = "medium"
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    # On Gemini's free plan Google may use and read what is sent. Production needs a yes.
+    gemini_allowed_in_production: bool = False
     local_storage_path: Path = Path(".data/uploads")
     max_upload_size_mb: int = Field(20, ge=1, le=100)
     max_pdf_pages: int = Field(500, ge=1)
@@ -118,6 +121,7 @@ class Settings(_EnvSettings):
     @field_validator(
         "openai_api_key",
         "anthropic_api_key",
+        "gemini_api_key",
         "chat_model",
         "integration_encryption_key",
         "default_monthly_budget_usd",
@@ -152,6 +156,10 @@ class Settings(_EnvSettings):
             return self.default_monthly_budget_usd
         return Decimal(0 if self.app_env is Environment.PRODUCTION else 5)
 
+    @property
+    def _uses_gemini(self) -> bool:
+        return "gemini" in (self.embedding_provider, self.chat_provider)
+
     @model_validator(mode="after")
     def _require_provider_key(self) -> Self:
         if self.embedding_provider == "openai" and self.openai_api_key is None:
@@ -160,6 +168,8 @@ class Settings(_EnvSettings):
             raise ValueError("CHAT_PROVIDER=openai needs OPENAI_API_KEY")
         if self.chat_provider == "anthropic" and not (self.anthropic_api_key and self.chat_model):
             raise ValueError("CHAT_PROVIDER=anthropic needs ANTHROPIC_API_KEY and CHAT_MODEL")
+        if self._uses_gemini and self.gemini_api_key is None:
+            raise ValueError("EMBEDDING_PROVIDER or CHAT_PROVIDER=gemini needs GEMINI_API_KEY")
         return self
 
     @model_validator(mode="after")
@@ -180,6 +190,8 @@ class Settings(_EnvSettings):
             problems.append("EMBEDDING_PROVIDER must not be fake")
         if self.chat_provider == "fake":
             problems.append("CHAT_PROVIDER must not be fake")
+        if self._uses_gemini and not self.gemini_allowed_in_production:
+            problems.append("Gemini's free plan is not private: see GEMINI_ALLOWED_IN_PRODUCTION")
         if self.total_monthly_budget_usd is None:
             problems.append("TOTAL_MONTHLY_BUDGET_USD must be set")
         if self.fake_tickets_enabled:

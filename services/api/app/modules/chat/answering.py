@@ -9,6 +9,7 @@ from app.modules.chat.citations import Statement, UnverifiedAnswerError, verify
 from app.modules.chat.models import Outcome
 from app.modules.chat.prompts import ANSWER_INSTRUCTIONS, AnswerReply, answer_prompt
 from app.modules.llm.chat import (
+    ChatLimitReachedError,
     ChatProvider,
     ChatReplyUnusableError,
     ChatUnavailableError,
@@ -55,7 +56,9 @@ class Answerer:
             except ChatUnavailableError as exc:
                 log_unavailable(exc)
                 if not calls:
-                    raise AIUnavailableError from exc
+                    raise AIUnavailableError(
+                        limit_reached=isinstance(exc, ChatLimitReachedError)
+                    ) from exc
                 break  # Keep the record of the attempt that was already paid for.
             calls.append(ModelCall("answer", *tokens, milliseconds_since(started)))
             if reply is None:

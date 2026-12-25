@@ -40,7 +40,7 @@ class ScriptedEmbeddings(FakeEmbeddings):
     texts: list[str] = field(default_factory=list)
     before: Callable[[], None] | None = None
 
-    def embed(self, texts: Sequence[str]) -> EmbeddingResult:
+    def embed(self, texts: Sequence[str], *, is_question: bool = False) -> EmbeddingResult:
         self.texts.extend(texts)
         if self.before is not None:
             self.before()

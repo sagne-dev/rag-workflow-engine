@@ -17,6 +17,7 @@ from app.modules.chat.follow_up import Exchange, FollowUpRewriter
 from app.modules.chat.models import Outcome
 from app.modules.llm.chat import ChatProvider
 from app.modules.llm.embeddings import EmbeddingProvider
+from app.modules.llm.exceptions import AIUnavailableError
 from app.modules.retrieval.search import Searcher
 from tests.api_client import ApiUser
 from tests.evaluation.corpus import CASES, DOCUMENTS, Case
@@ -51,13 +52,25 @@ def load_corpus(
     return library
 
 
-def evaluate(library: Library, chat: ChatProvider) -> list[Result]:
+def evaluate(
+    library: Library, chat: ChatProvider, *, cases: Sequence[Case] = CASES, at_once: int = _AT_ONCE
+) -> list[Result]:
+    """Grade the cases in order. Stops early if the provider accepts no more requests."""
     searcher = Searcher(library.embedder)
     actor = TenantActor(
         user_id=UUID(library.owner.id), tenant_id=UUID(library.tenant_id), role=Role.OWNER
     )
-    with ThreadPoolExecutor(_AT_ONCE) as pool:
-        return list(pool.map(lambda case: _run(library, searcher, chat, actor, case), CASES))
+    results = []
+    with ThreadPoolExecutor(at_once) as pool:
+        waiting = [pool.submit(_run, library, searcher, chat, actor, case) for case in cases]
+        for item in waiting:
+            try:
+                results.append(item.result())
+            except AIUnavailableError as exc:
+                pool.shutdown(cancel_futures=True)
+                print(f"\nStopped after {len(results)} of {len(cases)} questions: {exc}")
+                break
+    return results
 
 
 def _run(
@@ -112,7 +125,7 @@ def report(results: Sequence[Result]) -> str:
         lines.append(f"{mark} {result.seconds:5.1f}s  {result.case.question}  {note}")
     answerable = [result for result in results if result.case.sources]
     unanswerable = [result for result in results if not result.case.sources]
-    seconds = sorted(result.seconds for result in results)
+    seconds = sorted(result.seconds for result in results) or [0.0]
     lines += [
         "",
         f"Search found every source: {_share([r.found_sources for r in answerable])}",

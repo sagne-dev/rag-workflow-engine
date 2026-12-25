@@ -114,3 +114,6 @@
 
 ## ADR-038 — Backups with restic
 **Status:** Accepted, implemented in Phase 7. Each night restic copies both databases and all files, encrypted, to S3-compatible storage at another company, and only what has changed. The host's own server snapshots are no substitute: they are lost together with the account. Continuous copies of the database would reduce the possible loss from a day to minutes, but need more care than one server justifies.
+
+## ADR-039 — A free AI provider
+**Status:** Accepted, implemented after Phase 7. Gemini's free plan does both jobs, embeddings (`gemini-embedding-2`, shortened to our 1,536 dimensions) and answers (`gemini-3.8-flash`), so the platform can be tried with real AI at no cost. Groq's free plan offers no embeddings. A 3-billion-parameter model on a laptop without a graphics card needed two minutes for one short question and marked it as unanswerable although the answer was in the text. The adapter calls Google's `generateContent` directly over HTTP, which stores no conversation, needs no further library, and lets us wait exactly as long as Google asks when a limit is reached. The price is privacy, so production needs explicit consent.

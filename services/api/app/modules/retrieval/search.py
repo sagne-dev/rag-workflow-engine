@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.permissions import TenantActor
 from app.modules.llm.embeddings import (
     EMBEDDING_DIMENSIONS,
+    EmbeddingLimitReachedError,
     EmbeddingProvider,
     EmbeddingRejectedError,
     EmbeddingUnavailableError,
@@ -43,9 +44,11 @@ class Searcher:
         """Ask the provider. Call outside a transaction: this can take seconds."""
         started = time.perf_counter()
         try:
-            result = self.embedder.embed([text])
+            result = self.embedder.embed([text], is_question=True)
         except (EmbeddingUnavailableError, EmbeddingRejectedError) as exc:
-            raise AIUnavailableError from exc
+            raise AIUnavailableError(
+                limit_reached=isinstance(exc, EmbeddingLimitReachedError)
+            ) from exc
         if [len(vector) for vector in result.vectors] != [EMBEDDING_DIMENSIONS]:
             raise AIUnavailableError
         latency_ms = round((time.perf_counter() - started) * 1000)

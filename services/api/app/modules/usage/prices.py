@@ -41,7 +41,8 @@ _PRICES: Mapping[tuple[str, str], Price] = {
 
 def price_of(provider: str, model: str) -> Price | None:
     """The price, or `None` if this model is not on the list."""
-    return _FREE if provider == "fake" else _PRICES.get((provider, model))
+    # Only Gemini's free plan is supported.
+    return _FREE if provider in ("fake", "gemini") else _PRICES.get((provider, model))
 
 
 def to_nano(usd: Decimal) -> int:

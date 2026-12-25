@@ -16,7 +16,7 @@ bash infra/production/compose.sh logs --tail 100 api worker
 - A server with Linux (x86-64) and Docker. In the rehearsal the idle platform used about 1.7 GB of memory; 4 GB is the minimum, 8 GB leaves room for growth.
 - Two domains that point to the server, for example `app.example.com` and `login.example.com`.
 - An email service that offers SMTP. Without it nobody can confirm an address, so nobody can sign in.
-- An OpenAI key, and an Anthropic key if Claude writes the answers. Set a spending limit there too.
+- An OpenAI key, and an Anthropic key if Claude writes the answers. Set a spending limit there too. Gemini's free plan can replace both, but only for documents that need no privacy (see `settings.example`).
 - S3-compatible storage for backups, **at another company** than the server.
 - Recommended: a service that opens an address every few minutes and one that expects a nightly call. Many offer both.
 
@@ -140,7 +140,7 @@ Change the value in `.env`, run the command, and update the copy in your passwor
 
 | Key | What to do |
 | --- | --- |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `BACKUP_ACCESS_KEY_ID` and its secret | Create the new key at the provider, change it, `up`, then delete the old one there. |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `BACKUP_ACCESS_KEY_ID` and its secret | Create the new key at the provider, change it, `up`, then delete the old one there. |
 | `REDIS_PASSWORD` | `up` |
 | `SESSION_ENCRYPTION_KEY` | `up`. Everyone must sign in again. |
 | `WEB_CLIENT_SECRET` | On the login server's admin page, realm `rag`, client `rag-web`, "Credentials": enter the same value, then `up`. |
@@ -156,7 +156,7 @@ Change the value in `.env`, run the command, and update the copy in your passwor
 - **`.env` or the whole server:** assume that everything was read. Set up a new server, restore there, replace every key in the table, revoke all GitHub tokens, and end all sessions. Judge with a lawyer whether you have to inform people.
 
 ## The AI service is down
-Questions fail with a message, and documents wait and are tried again a few times. Documents that failed in the end can be processed again on the Documents page. Look at the provider's status page. To let the other company write the answers, change `CHAT_PROVIDER`, `CHAT_MODEL`, and the key, then `up`. Search always needs OpenAI.
+Questions fail with a message, and documents wait and are tried again a few times. Documents that failed in the end can be processed again on the Documents page. Look at the provider's status page. To let the other company write the answers, change `CHAT_PROVIDER`, `CHAT_MODEL`, and the key, then `up`. Changing `EMBEDDING_PROVIDER` makes every document unsearchable until it is processed again, so wait instead. With Gemini, the message "has reached its usage limit" means that the free plan allows no more for now.
 
 ## The budget is reached
 Questions and uploads are refused until the next month begins (UTC). Show and change budgets:

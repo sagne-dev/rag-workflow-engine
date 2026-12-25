@@ -19,7 +19,7 @@ class OpenAIEmbeddings:
     def __init__(self, client: openai.OpenAI) -> None:
         self._client = client
 
-    def embed(self, texts: Sequence[str]) -> EmbeddingResult:
+    def embed(self, texts: Sequence[str], *, is_question: bool = False) -> EmbeddingResult:
         try:
             response = self._client.embeddings.create(
                 model=self.model, input=list(texts), dimensions=EMBEDDING_DIMENSIONS

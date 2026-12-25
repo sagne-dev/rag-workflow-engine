@@ -16,7 +16,7 @@ class FakeEmbeddings:
     name = "fake"
     model = "shared-words-v1"
 
-    def embed(self, texts: Sequence[str]) -> EmbeddingResult:
+    def embed(self, texts: Sequence[str], *, is_question: bool = False) -> EmbeddingResult:
         words = [re.findall(r"\w+", text.lower()) for text in texts]
         return EmbeddingResult(
             vectors=[_vector(item) for item in words], input_tokens=sum(map(len, words))

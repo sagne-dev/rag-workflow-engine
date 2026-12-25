@@ -154,7 +154,7 @@ def test_provider_failure_is_reported_without_details(
     library: Library, client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     class Broken(FakeEmbeddings):
-        def embed(self, texts: Sequence[str]) -> EmbeddingResult:
+        def embed(self, texts: Sequence[str], *, is_question: bool = False) -> EmbeddingResult:
             raise EmbeddingUnavailableError(f"echo {texts[0]}")
 
     _app(client).state.searcher = Searcher(Broken())

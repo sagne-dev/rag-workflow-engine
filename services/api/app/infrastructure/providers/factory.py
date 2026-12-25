@@ -7,6 +7,9 @@ from app.core.config import Environment, Settings
 from app.infrastructure.providers.anthropic_chat import AnthropicChat
 from app.infrastructure.providers.fake_chat import FakeChat
 from app.infrastructure.providers.fake_embeddings import FakeEmbeddings
+from app.infrastructure.providers.gemini_chat import GeminiChat
+from app.infrastructure.providers.gemini_client import GeminiClient
+from app.infrastructure.providers.gemini_embeddings import GeminiEmbeddings
 from app.infrastructure.providers.openai_chat import OpenAIChat
 from app.infrastructure.providers.openai_embeddings import OpenAIEmbeddings
 from app.modules.llm.chat import ChatProvider
@@ -15,6 +18,7 @@ from app.modules.usage.budget import Budget
 from app.modules.usage.prices import price_of, to_nano
 
 _DEFAULT_OPENAI_CHAT_MODEL = "gpt-6.1-terra"
+_DEFAULT_GEMINI_CHAT_MODEL = "gemini-3.8-flash"
 
 
 class UnknownPriceError(Exception):
@@ -30,15 +34,27 @@ def build_budget(settings: Settings) -> Budget:
 
 
 def build_embeddings(
-    settings: Settings, *, timeout: float = 30, max_retries: int = 2
+    settings: Settings, *, timeout: float = 30, max_retries: int = 2, max_pause: float = 60
 ) -> EmbeddingProvider:
+    """`max_pause`: how many seconds to wait at most when Gemini's limit is reached."""
     if settings.embedding_provider == "openai" and settings.openai_api_key is not None:
         key = settings.openai_api_key.get_secret_value()
         return OpenAIEmbeddings(OpenAI(api_key=key, timeout=timeout, max_retries=max_retries))
+    if settings.embedding_provider == "gemini" and settings.gemini_api_key is not None:
+        return GeminiEmbeddings(
+            GeminiClient(
+                settings.gemini_api_key,
+                timeout=timeout,
+                max_retries=max_retries,
+                max_pause=max_pause,
+            )
+        )
     return FakeEmbeddings()
 
 
-def build_chat(settings: Settings, *, timeout: float = 60, max_retries: int = 1) -> ChatProvider:
+def build_chat(
+    settings: Settings, *, timeout: float = 60, max_retries: int = 1, max_pause: float = 20
+) -> ChatProvider:
     effort = settings.chat_effort
     if settings.chat_provider == "openai" and settings.openai_api_key is not None:
         key = settings.openai_api_key.get_secret_value()
@@ -59,6 +75,17 @@ def build_chat(settings: Settings, *, timeout: float = 60, max_retries: int = 1)
         return AnthropicChat(
             Anthropic(api_key=key, timeout=timeout, max_retries=max_retries),
             model=settings.chat_model,
+            effort=effort,
+        )
+    if settings.chat_provider == "gemini" and settings.gemini_api_key is not None:
+        return GeminiChat(
+            GeminiClient(
+                settings.gemini_api_key,
+                timeout=timeout,
+                max_retries=max_retries,
+                max_pause=max_pause,
+            ),
+            model=settings.chat_model or _DEFAULT_GEMINI_CHAT_MODEL,
             effort=effort,
         )
     return FakeChat()

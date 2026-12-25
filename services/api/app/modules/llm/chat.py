@@ -46,6 +46,10 @@ class ChatUnavailableError(Exception):
     """No reply: timeout, rate limit, outage, or a wrong key or model."""
 
 
+class ChatLimitReachedError(ChatUnavailableError):
+    """The provider accepts no more requests for now."""
+
+
 class ChatReplyUnusableError(Exception):
     """The provider replied, and charged for it, but not with what was asked for."""
 

@@ -38,7 +38,8 @@ Treat browser input, uploaded files, extracted text, retrieved chunks, model out
 - Files are stored privately under server-generated keys. The original name is only displayed, never used as a path.
 - PDFs are parsed in a separate process with time and page limits and no access to secrets through its environment. On Linux it also has memory and CPU limits. It still runs as the worker's user, with that user's network and file access.
 - Embedded scripts are never executed. Files are not scanned for viruses, and originals cannot be downloaded.
-- With `EMBEDDING_PROVIDER=openai`, document text is sent to OpenAI.
+- With `EMBEDDING_PROVIDER=openai` or `gemini`, document text is sent to OpenAI or Google.
+- Only Gemini's free plan is supported. Google may use what is sent there and people may read it, so it is meant for invented or public documents. Production refuses it unless `GEMINI_ALLOWED_IN_PRODUCTION=true`.
 - Deleting a document erases its file, chunks, and record from the live system. Audit events, usage records, and any database backups remain.
 - A crash at the exact moment an upload is saved can leave a private file without a record. Nothing can reach it, but nothing removes it either.
 - Protect URL ingestion against SSRF.
@@ -55,14 +56,14 @@ Treat browser input, uploaded files, extracted text, retrieved chunks, model out
 ## Conversations
 - The database shows a conversation only to its creator within that organization; owners and admins are excluded too.
 - Questions, answers, and passages are never logged. Usage records hold only counts.
-- With `CHAT_PROVIDER=openai` or `anthropic`, questions, recent history, and selected passages are sent to that company. OpenAI is asked not to store them for later retrieval; both companies' own retention rules still apply.
+- With `CHAT_PROVIDER=openai`, `anthropic`, or `gemini`, questions, recent history, and selected passages are sent to that company. OpenAI is asked not to store them for later retrieval; the companies' own retention rules still apply.
 - Deleting a conversation erases it. Deleting a document erases its quotes everywhere, but earlier answers keep their own wording, which may repeat what the document said.
 - Conversations of a removed member stay stored, invisible to everyone. If the person rejoins, they see them again.
 - Each API process answers at most 20 questions at once, so a slow AI provider cannot block other requests.
 
 ## Costs and budgets
 - A monthly budget for each organization and one for all together limit what stolen accounts, mistakes, or eager users can cost. In production a new organization starts with nothing until the operator grants a budget.
-- Budgets rest on estimated prices and are checked before each call, so simultaneous calls can go slightly over. Set a spending limit at the AI provider too.
+- Budgets rest on estimated prices and are checked before each call, so simultaneous calls can go slightly over. Set a spending limit at the AI provider too. Gemini counts as free: with billing switched on at Google, budgets would not see its cost.
 - Production refuses to start with an AI model whose price is unknown.
 - Owners and admins see how much was used and for what, but not by whom. The database does record who made each call.
 - The API cannot change a budget; the database refuses it.

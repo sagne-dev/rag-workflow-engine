@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pydantic import Field
 
 from app.modules.llm.chat import (
+    ChatLimitReachedError,
     ChatProvider,
     ChatReplyUnusableError,
     ChatUnavailableError,
@@ -74,7 +75,7 @@ class FollowUpRewriter:
             tokens = exc.input_tokens, exc.output_tokens
         except ChatUnavailableError as exc:
             log_unavailable(exc)
-            raise AIUnavailableError from exc
+            raise AIUnavailableError(limit_reached=isinstance(exc, ChatLimitReachedError)) from exc
         call = ModelCall("follow_up", *tokens, milliseconds_since(started))
         is_usable = 0 < len(rewritten) <= self.max_question_chars and "\x00" not in rewritten
         return (rewritten if is_usable else question), call

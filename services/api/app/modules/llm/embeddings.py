@@ -21,13 +21,17 @@ class EmbeddingProvider(Protocol):
     @property
     def model(self) -> str: ...
 
-    def embed(self, texts: Sequence[str]) -> EmbeddingResult:
-        """Return one vector per text, in order."""
+    def embed(self, texts: Sequence[str], *, is_question: bool = False) -> EmbeddingResult:
+        """Return one vector per text, in order. Some models treat questions differently."""
         ...
 
 
 class EmbeddingUnavailableError(Exception):
     """A temporary failure: timeout, rate limit or provider outage."""
+
+
+class EmbeddingLimitReachedError(EmbeddingUnavailableError):
+    """The provider accepts no more requests for now."""
 
 
 class EmbeddingRejectedError(Exception):

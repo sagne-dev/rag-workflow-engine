@@ -1,4 +1,4 @@
-"""Both real adapters against simulated HTTP replies. No network, no key."""
+"""The real adapters against simulated HTTP replies. No network, no key."""
 
 import json
 from collections.abc import Callable
@@ -8,10 +8,14 @@ import httpx2
 import pytest
 from anthropic import Anthropic
 from openai import OpenAI
+from pydantic import SecretStr
 
 from app.infrastructure.providers.anthropic_chat import AnthropicChat
+from app.infrastructure.providers.gemini_chat import GeminiChat
+from app.infrastructure.providers.gemini_client import GeminiClient
 from app.infrastructure.providers.openai_chat import OpenAIChat
 from app.modules.llm.chat import (
+    ChatLimitReachedError,
     ChatProvider,
     ChatReplyUnusableError,
     ChatUnavailableError,
@@ -37,6 +41,17 @@ def _anthropic(handler: Handler) -> ChatProvider:
     return AnthropicChat(
         Anthropic(api_key="test", http_client=client, max_retries=0), model="m", effort="low"
     )
+
+
+def _gemini(handler: Handler) -> ChatProvider:
+    client = GeminiClient(
+        SecretStr("test"),
+        timeout=1,
+        max_retries=0,
+        max_pause=0,
+        transport=httpx2.MockTransport(handler),
+    )
+    return GeminiChat(client, model="m", effort="low")
 
 
 def _openai_body(text: str, end: str = "completed") -> dict[str, Any]:
@@ -74,6 +89,19 @@ def _anthropic_body(text: str, end: str = "end_turn") -> dict[str, Any]:
             {"type": "text", "text": text},
         ],
         "usage": {"input_tokens": 7, "output_tokens": 3},
+    }
+
+
+def _gemini_body(text: str, end: str = "STOP") -> dict[str, Any]:
+    parts = [{"text": "Hm.", "thought": True}, {"text": text, "thoughtSignature": "s"}]
+    return {
+        "candidates": [{"content": {"parts": parts, "role": "model"}, "finishReason": end}],
+        "usageMetadata": {
+            "promptTokenCount": 7,
+            "candidatesTokenCount": 1,
+            "thoughtsTokenCount": 2,
+            "totalTokenCount": 10,
+        },
     }
 
 
@@ -116,6 +144,44 @@ def test_anthropic_request_and_reply() -> None:
     assert _ask(_anthropic(handler)) == (["hi"], 7, 3)
 
 
+def test_gemini_request_and_reply() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+        assert str(request.url) == (
+            "https://generativelanguage.googleapis.com/v1beta/models/m:generateContent"
+        )
+        assert request.headers["x-goog-api-key"] == "test"
+        assert body["systemInstruction"] == {"parts": [{"text": "Rules"}]}
+        assert body["contents"] == [{"role": "user", "parts": [{"text": "Hello"}]}]
+        assert "tools" not in body
+        config = body["generationConfig"]
+        assert config["thinkingConfig"] == {"thinkingLevel": "LOW"}
+        assert config["responseMimeType"] == "application/json"
+        _check_schema(config["responseJsonSchema"])
+        return httpx2.Response(200, json=_gemini_body('{"words": ["hi"]}'))
+
+    assert _ask(_gemini(handler)) == (["hi"], 7, 3)
+
+
+def test_a_blocked_gemini_question_is_a_refusal() -> None:
+    body = {"promptFeedback": {"blockReason": "SAFETY"}, "usageMetadata": {"promptTokenCount": 7}}
+    with pytest.raises(ChatReplyUnusableError) as error:
+        _ask(_gemini(lambda _: httpx2.Response(200, json=body)))
+    assert (error.value.reason, error.value.input_tokens) == ("refused", 7)
+
+
+@pytest.mark.parametrize("content", [b"<html>", b"[]", b'{"candidates": "secret"}'])
+def test_a_strange_gemini_reply_means_unavailable(content: bytes) -> None:
+    with pytest.raises(ChatUnavailableError) as error:
+        _ask(_gemini(lambda _: httpx2.Response(200, content=content)))
+    assert "secret" not in str(error.value)
+
+
+def test_a_reached_gemini_limit_is_named() -> None:
+    with pytest.raises(ChatLimitReachedError):
+        _ask(_gemini(lambda _: httpx2.Response(429, json={})))
+
+
 @pytest.mark.parametrize(
     ("make", "body", "reason"),
     [
@@ -131,6 +197,10 @@ def test_anthropic_request_and_reply() -> None:
             _anthropic_body('{"words": ["hi"]}', "schema_enforcement_failed"),
             "invalid",
         ),
+        (_gemini, _gemini_body("", "SAFETY"), "refused"),
+        (_gemini, _gemini_body('{"words": ["h', "MAX_TOKENS"), "cut_off"),
+        (_gemini, _gemini_body('{"words": "secret"}'), "invalid"),
+        (_gemini, _gemini_body('{"words": ["hi"]}', "OTHER"), "invalid"),
     ],
 )
 def test_unusable_replies_are_named_and_still_counted(
@@ -147,7 +217,7 @@ def test_unusable_replies_are_named_and_still_counted(
     assert error.value.__suppress_context__ or error.value.__context__ is None
 
 
-@pytest.mark.parametrize("make", [_openai, _anthropic])
+@pytest.mark.parametrize("make", [_openai, _anthropic, _gemini])
 @pytest.mark.parametrize("status", [400, 401, 404, 429, 500, 529])
 def test_errors_mean_unavailable(make: Callable[[Handler], ChatProvider], status: int) -> None:
     reply = httpx2.Response(status, json={"error": {"type": "x", "message": "x"}})
@@ -161,7 +231,7 @@ def test_a_failed_openai_response_means_unavailable() -> None:
         _ask(_openai(lambda _: httpx2.Response(200, json=body)))
 
 
-@pytest.mark.parametrize("make", [_openai, _anthropic])
+@pytest.mark.parametrize("make", [_openai, _anthropic, _gemini])
 def test_timeouts_mean_unavailable(make: Callable[[Handler], ChatProvider]) -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ReadTimeout("slow", request=request)

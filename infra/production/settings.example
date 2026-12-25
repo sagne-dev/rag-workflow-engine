@@ -16,13 +16,18 @@ SMTP_PASSWORD=
 SMTP_STARTTLS=true
 SMTP_SSL=false
 
-# OpenAI makes the documents searchable, so its key is always needed. Answers come from
-# `openai` or `anthropic`; the latter also needs its key and CHAT_MODEL.
+# Who makes the documents searchable: `openai` or `gemini`. Who writes the answers: `openai`,
+# `gemini`, or `anthropic`, which also needs CHAT_MODEL. Each needs its key.
+EMBEDDING_PROVIDER=openai
 OPENAI_API_KEY=
 CHAT_PROVIDER=openai
 CHAT_MODEL=
 CHAT_EFFORT=medium
 ANTHROPIC_API_KEY=
+# Gemini's free plan costs nothing, but Google may use and read what is sent, and its terms
+# forbid it for users in the EEA, Switzerland, and the UK. `true` means you accept that.
+GEMINI_API_KEY=
+GEMINI_ALLOWED_IN_PRODUCTION=false
 
 # Estimated US dollars for AI in each month: for all organizations together, and for each
 # one without its own budget. With 0, you grant every budget yourself.

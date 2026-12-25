@@ -33,10 +33,11 @@ def test_costs_match_the_price_list() -> None:
     assert embedding.cost(1, 0) > 0, "Even the smallest use must count."
 
 
-def test_only_fakes_are_free() -> None:
-    fake = price_of("fake", "anything")
-    assert fake is not None
-    assert fake.cost(1000, 1000) == 0
+def test_only_fakes_and_gemini_are_free() -> None:
+    for provider in ("fake", "gemini"):
+        price = price_of(provider, "anything")
+        assert price is not None
+        assert price.cost(1000, 1000) == 0
     assert price_of("openai", "claude-sonnet-5-6") is None
     assert price_of("scripted", "scripted-v1") is None
 
