@@ -18,7 +18,7 @@ from app.modules.usage.budget import Budget
 from app.modules.usage.prices import price_of, to_nano
 
 _DEFAULT_OPENAI_CHAT_MODEL = "gpt-6.1-terra"
-_DEFAULT_GEMINI_CHAT_MODEL = "gemini-3.8-flash"
+_DEFAULT_GEMINI_CHAT_MODEL = "gemini-3.1-flash-lite"
 
 
 class UnknownPriceError(Exception):

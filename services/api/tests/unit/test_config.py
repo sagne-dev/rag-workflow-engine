@@ -63,7 +63,7 @@ def test_gemini_does_both_jobs_with_one_key(make_settings: SettingsFactory) -> N
     )
     assert "s3cret" not in repr(settings)
     chat = build_chat(settings)
-    assert (chat.name, chat.model) == ("gemini", "gemini-3.8-flash")
+    assert (chat.name, chat.model) == ("gemini", "gemini-3.1-flash-lite")
     assert build_embeddings(settings).name == "gemini"
 
 

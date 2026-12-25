@@ -55,6 +55,8 @@ Components and helpers with rules of their own have unit tests in `apps/web/test
 - `test_search_quality.py` runs with the other tests. It checks that search finds the right documents, using only the local stand-ins. It says nothing about answer quality.
 - `uv run pytest -s tests/evaluation/measure_answers.py` grades the providers set in `.env`: expected facts, cited documents, admitting not to know, ignoring hostile text, seconds, and tokens. The target is 90 percent. It never runs by itself: OpenAI and Anthropic cost money, and Gemini's free plan has a daily limit, after which it can continue the next day. Repeat it after changing a model, the instructions, or search.
 
+Result on 2026-12-25 with Gemini's free plan (`gemini-3.1-flash-lite`, `gemini-embedding-2`): 31 of 31 correct, every source found, 1.5 seconds for the middle question. One question waited a minute for the free limit.
+
 The grading compares fixed facts and does not use a second AI as judge. The questions are few and simple, so a good result does not prove quality on real documents.
 
 `uv run pytest -s tests/performance/measure_search.py` measures search speed with 50,000 passages. It takes about a minute.
