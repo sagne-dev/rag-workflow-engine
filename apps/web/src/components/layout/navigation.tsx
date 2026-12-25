@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 
 interface NavigationLink {
   href: string;
@@ -12,8 +13,27 @@ interface NavigationLink {
 
 export function Navigation({ links }: { links: NavigationLink[] }) {
   const path = usePathname();
+  const menu = useRef<HTMLElement>(null);
+
+  // Small screens show only a part of the menu: keep the current page in the middle of it.
+  useEffect(() => {
+    const element = menu.current;
+    if (!element) return;
+    // Also runs once at the start, and again when a phone is turned.
+    const observer = new ResizeObserver(() => {
+      const current = element.querySelector<HTMLElement>("[aria-current]");
+      if (!current) return;
+      const outer = element.getBoundingClientRect();
+      const inner = current.getBoundingClientRect();
+      // Unlike scrollIntoView, this never moves the page itself.
+      element.scrollLeft += inner.left - outer.left - (outer.width - inner.width) / 2;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [path]);
+
   return (
-    <nav aria-label="Main" className="-mx-1 flex gap-1 overflow-x-auto">
+    <nav ref={menu} aria-label="Main" className="-mx-1 flex gap-1 overflow-x-auto">
       {links.map(({ href, label, waiting = 0 }) => {
         const current = path === href || path.startsWith(`${href}/`);
         return (

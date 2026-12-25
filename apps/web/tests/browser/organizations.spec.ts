@@ -33,3 +33,29 @@ test("a taken address is explained without losing the input", async ({ page }) =
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByLabel("Name")).toHaveValue("Second");
 });
+
+// Browsers scroll by whole pixels, so an edge can miss by a fraction of one.
+const ENTIRELY = { ratio: 0.98 };
+
+test("the menu shows the current page on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signIn(page, "alice");
+  const address = await createOrganization(page);
+  const menu = page.getByRole("navigation", { name: "Main" });
+  const settings = menu.getByRole("link", { name: "Settings" });
+  const documents = menu.getByRole("link", { name: "Documents" });
+
+  await page.goto(`${address}/settings`);
+  await expect(settings).toBeInViewport(ENTIRELY);
+  await expect(documents).not.toBeInViewport(ENTIRELY); // The menu is wider than the phone.
+
+  await page.goto(`${address}/documents`);
+  await expect(documents).toBeInViewport(ENTIRELY);
+  await page.goBack();
+  await expect(settings).toBeInViewport(ENTIRELY);
+
+  // Turning the phone.
+  await page.setViewportSize({ width: 640, height: 320 });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(settings).toBeInViewport(ENTIRELY);
+});
