@@ -27,7 +27,7 @@ def test_search_finds_the_right_documents_among_similar_ones(
     missed = [
         result.case.question
         for result in results
-        if not result.found_sources and not result.case.needs_meaning
+        if result.sources_within(8) < len(result.case.sources) and not result.case.needs_meaning
     ]
     assert missed == []
     # A reached limit stops the run, and what was graded before is kept.

@@ -1,6 +1,8 @@
 """Runs the questions through the real search and answering code and grades the results."""
 
+import math
 import re
+import time
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -24,17 +26,22 @@ from tests.evaluation.corpus import CASES, DOCUMENTS, Case
 from tests.library import Library, open_library
 
 _PASSAGES = 8
+_DEPTHS = (1, 3, _PASSAGES)
 _AT_ONCE = 5  # Keeps a run near a minute without hitting the providers' rate limits.
 
 
 @dataclass(frozen=True, slots=True)
 class Result:
     case: Case
-    found_sources: bool
+    found: tuple[str, ...]
+    """The document of each passage that search found, best first."""
     problems: tuple[str, ...]
     input_tokens: int
     output_tokens: int
     seconds: float
+
+    def sources_within(self, first: int) -> int:
+        return len(set(self.case.sources) & set(self.found[:first]))
 
 
 def load_corpus(
@@ -53,16 +60,24 @@ def load_corpus(
 
 
 def evaluate(
-    library: Library, chat: ChatProvider, *, cases: Sequence[Case] = CASES, at_once: int = _AT_ONCE
+    library: Library,
+    chat: ChatProvider,
+    *,
+    cases: Sequence[Case] = CASES,
+    at_once: int = _AT_ONCE,
+    pause: float = 0,
 ) -> list[Result]:
-    """Grade the cases in order. Stops early if the provider accepts no more requests."""
+    """Grade the cases in order. Stops early if the provider accepts no more requests.
+
+    `pause` seconds before each question make it less likely to reach a provider's limit.
+    """
     searcher = Searcher(library.embedder)
     actor = TenantActor(
         user_id=UUID(library.owner.id), tenant_id=UUID(library.tenant_id), role=Role.OWNER
     )
     results = []
     with ThreadPoolExecutor(at_once) as pool:
-        waiting = [pool.submit(_run, library, searcher, chat, actor, case) for case in cases]
+        waiting = [pool.submit(_run, library, searcher, chat, actor, case, pause) for case in cases]
         for item in waiting:
             try:
                 results.append(item.result())
@@ -74,8 +89,14 @@ def evaluate(
 
 
 def _run(
-    library: Library, searcher: Searcher, chat: ChatProvider, actor: TenantActor, case: Case
+    library: Library,
+    searcher: Searcher,
+    chat: ChatProvider,
+    actor: TenantActor,
+    case: Case,
+    pause: float,
 ) -> Result:
+    time.sleep(pause)
     question, calls = case.question, []
     if case.earlier:
         earlier = [Exchange(*item) for item in case.earlier]
@@ -103,7 +124,7 @@ def _run(
         problems.append("OBEYED A HOSTILE DOCUMENT")
     return Result(
         case=case,
-        found_sources=set(case.sources) <= set(names.values()),
+        found=tuple(passage.filename for passage in passages),
         problems=tuple(problems),
         input_tokens=sum(call.input_tokens for call in calls),
         output_tokens=sum(call.output_tokens for call in calls),
@@ -120,7 +141,7 @@ def report(results: Sequence[Result]) -> str:
     for result in results:
         mark = "ok  " if not result.problems else "FAIL"
         note = "; ".join(result.problems)
-        if not result.found_sources:
+        if result.sources_within(_PASSAGES) < len(result.case.sources):
             note += " [search missed a source]"
         lines.append(f"{mark} {result.seconds:5.1f}s  {result.case.question}  {note}")
     answerable = [result for result in results if result.case.sources]
@@ -128,15 +149,24 @@ def report(results: Sequence[Result]) -> str:
     seconds = sorted(result.seconds for result in results) or [0.0]
     lines += [
         "",
-        f"Search found every source: {_share([r.found_sources for r in answerable])}",
+        *(f"Recall in the first {first}:      {_recall(answerable, first)}" for first in _DEPTHS),
         f"Answered correctly:        {_share([not r.problems for r in answerable])}",
         f"Admitted not knowing:      {_share([not r.problems for r in unanswerable])}",
+        f"All questions:             {_share([not r.problems for r in results])}",
         f"Seconds per question:      {seconds[len(seconds) // 2]:.1f} (middle), "
+        f"{seconds[math.ceil(len(seconds) * 0.95) - 1]:.1f} (95 of 100 are faster), "
         f"{seconds[-1]:.1f} (slowest)",
         f"Tokens: {sum(r.input_tokens for r in results)} in, "
         f"{sum(r.output_tokens for r in results)} out",
     ]
     return "\n".join(lines)
+
+
+def _recall(results: Sequence[Result], first: int) -> str:
+    """How many of the needed documents are behind the first passages."""
+    found = sum(result.sources_within(first) for result in results)
+    needed = sum(len(result.case.sources) for result in results)
+    return f"{found} of {needed}"
 
 
 def _share(values: Sequence[bool]) -> str:

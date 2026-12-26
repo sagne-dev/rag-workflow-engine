@@ -50,16 +50,16 @@ Components and helpers with rules of their own have unit tests in `apps/web/test
 - Secret leakage in logs/API.
 
 ## RAG evaluation
-`services/api/tests/evaluation` holds 31 questions about the documents of a made-up company, six of which the documents do not answer. Twenty nearly identical office guides make search work for its result. One document tries to give the AI orders, and two questions are follow-ups.
+`services/api/tests/evaluation` holds 58 questions about the documents of a made-up company, twelve of which the documents do not answer. Twenty nearly identical office guides make search work for its result. One document tries to give the AI orders, four questions are follow-ups, and others contain typos, use other languages, or need two documents.
 
 - `test_search_quality.py` runs with the other tests. It checks that search finds the right documents, using only the local stand-ins. It says nothing about answer quality.
-- `uv run pytest -s tests/evaluation/measure_answers.py` grades the providers set in `.env`: expected facts, cited documents, admitting not to know, ignoring hostile text, seconds, and tokens. The target is 90 percent. It never runs by itself: OpenAI and Anthropic cost money, and Gemini's free plan has a daily limit, after which it can continue the next day. Repeat it after changing a model, the instructions, or search.
+- `uv run pytest -s tests/evaluation/measure_answers.py` grades the providers set in `.env`: expected facts, cited documents, admitting not to know, ignoring hostile text, recall (how many needed documents are behind the first 1, 3, and 8 passages), seconds, and tokens. The target is 90 percent. It never runs by itself: OpenAI and Anthropic cost money, and Gemini's free plan has a daily limit, after which it can continue the next day. Repeat it after changing a model, the instructions, or search.
 
-Result on 2026-12-25 with Gemini's free plan (`gemini-3.1-flash-lite`, `gemini-embedding-2`): 31 of 31 correct, every source found, 1.5 seconds for the middle question. One question waited a minute for the free limit.
+Result on 2026-12-25 with Gemini's free plan (`gemini-3.1-flash-lite`, `gemini-embedding-2`): 58 of 58 correct; 46, 49, and 50 of 50 needed documents within the first 1, 3, and 8 passages (four questions need two documents, so 46 is the most that one passage can reach); 2.7 seconds for the middle question. Eleven questions took 13 to 68 seconds because calls stalled or were retried, mostly just over the 60-second timeout. The earlier 31 questions also all passed.
 
 The grading compares fixed facts and does not use a second AI as judge. The questions are few and simple, so a good result does not prove quality on real documents.
 
-`uv run pytest -s tests/performance/measure_search.py` measures search speed with 50,000 passages. It takes about a minute.
+`uv run pytest -s tests/performance/measure_search.py` measures search speed with 50,000 passages. It takes about a minute. On 2026-12-25 two runs took 2.15 and 1.41 seconds for both rankings together. The first exceeded the test's limit of 2 seconds while the computer was busy, so run it on a quiet one.
 
 ## CI
 Run backend format/lint/type checks/tests, frontend lint/type/tests/build, browser tests, the production setup, known weaknesses in packages, migration validation, and security-focused tests. Report actual commands and results; never claim tests passed unless they ran.

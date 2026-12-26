@@ -126,6 +126,7 @@ repo/
 ├── .github/workflows/
 ├── compose.yaml
 ├── .env.example
+├── LICENSE
 └── README.md
 ```
 

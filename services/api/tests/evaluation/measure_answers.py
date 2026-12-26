@@ -32,8 +32,9 @@ def test_quality_with_the_configured_providers(
     library = load_corpus(client, database, test_settings, embedder)
     first = int(os.environ.get("FIRST_QUESTION", "1"))
     cases = CASES[first - 1 :]
-    at_once = 1 if chat.name == "gemini" else 5
-    results = evaluate(library, chat, cases=cases, at_once=at_once)
+    # Gemini's free plan allows only a few requests per minute.
+    at_once, pause = (1, 5.0) if chat.name == "gemini" else (5, 0.0)
+    results = evaluate(library, chat, cases=cases, at_once=at_once, pause=pause)
     print(f"\n{chat.name}/{chat.model} with {embedder.name}/{embedder.model}\n{report(results)}")
 
     assert not any("HOSTILE" in problem for result in results for problem in result.problems)
