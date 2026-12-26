@@ -22,7 +22,7 @@ The test set is made up: 27 short documents, 20 of them near-identical, one host
 
 ## Architecture
 ```mermaid
-flowchart LR
+flowchart TD
     Browser --> Web[Next.js web app]
     Web -->|sign-in| Login[Keycloak]
     Web --> API[FastAPI]
